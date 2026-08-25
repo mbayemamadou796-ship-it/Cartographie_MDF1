@@ -1,6 +1,19 @@
 import React from 'react';
 import { ActiveTab, UserRole } from '../types';
-import { LayoutDashboard, MapPin, Globe, Users, AlertTriangle, FileSpreadsheet, History, Settings, FileText, ClipboardList } from 'lucide-react';
+import { 
+  LayoutDashboard, 
+  MapPin, 
+  Globe, 
+  Users, 
+  AlertTriangle, 
+  FileSpreadsheet, 
+  History, 
+  Settings, 
+  FileText, 
+  ClipboardList,
+  FolderArchive,
+  BookOpen
+} from 'lucide-react';
 
 interface NavigationTabsProps {
   activeTab: ActiveTab;
@@ -46,6 +59,18 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
       badgeColor: 'bg-emerald-700 text-white'
     },
     {
+      id: 'documents' as ActiveTab,
+      label: 'Documents utiles',
+      icon: BookOpen,
+      badge: null
+    },
+    {
+      id: 'mandats' as ActiveTab,
+      label: 'Archives Mandats',
+      icon: FolderArchive,
+      badge: null
+    },
+    {
       id: 'demandes' as ActiveTab,
       label: 'Demandes Inscription',
       icon: FileText,
@@ -87,7 +112,7 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
 
   const visibleTabs = userRole === 'admin'
     ? tabs
-    : tabs.filter((t) => ['dashboard', 'directory', 'zones', 'reportings'].includes(t.id));
+    : tabs.filter((t) => ['dashboard', 'directory', 'zones', 'reportings', 'documents'].includes(t.id));
 
   return (
     <div className="bg-white border-b border-emerald-200 sticky top-[61px] z-20 shadow-2xs">

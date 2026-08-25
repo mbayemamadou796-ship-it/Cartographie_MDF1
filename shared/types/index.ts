@@ -32,7 +32,7 @@ export type SortOption = 'nom_asc' | 'nom_desc' | 'ville_asc' | 'organisation_as
 
 export type QualityFilter = 'all' | 'no_phone' | 'no_email' | 'no_location' | 'duplicates';
 
-export type ActiveTab = 'dashboard' | 'directory' | 'zones' | 'reportings' | 'demandes' | 'users' | 'quality' | 'import_export' | 'audit_logs' | 'settings';
+export type ActiveTab = 'dashboard' | 'directory' | 'zones' | 'reportings' | 'demandes' | 'mandats' | 'documents' | 'users' | 'quality' | 'import_export' | 'audit_logs' | 'settings';
 
 export type ReportingStatus = 'NOUVEAU' | 'EN_COURS' | 'TRAITE';
 export type ReportingType = 'PERIODIQUE' | 'PONCTUEL';
@@ -244,3 +244,125 @@ export interface AppUser {
   createdAt?: string;
   lastLogin: string;
 }
+
+// ==========================================
+// 🏛️ ARCHIVES DES MANDATS & RÉALISATIONS
+// ==========================================
+
+export type MandatStatus = 'EN_PREPARATION' | 'EN_COURS' | 'TERMINE' | 'ARCHIVE';
+
+export type RealisationCategory = 
+  | 'EVENEMENTS' 
+  | 'ACTIONS_SOCIALES' 
+  | 'COMMUNICATION' 
+  | 'ORGANISATION' 
+  | 'PARTENARIATS' 
+  | 'PROJETS_NUMERIQUES' 
+  | 'FORMATION' 
+  | 'VIE_ASSOCIATIVE' 
+  | 'AUTRE';
+
+export type RealisationStatus = 'A_FAIRE' | 'EN_COURS' | 'TERMINE' | 'ARCHIVE';
+
+export interface MandatDocument {
+  id: string;
+  name: string;
+  category?: 'COMPTE_RENDU' | 'RAPPORT' | 'BILAN' | 'PROCES_VERBAL' | 'PHOTO' | 'PRESENTATION' | 'FEUILLE_DE_ROUTE' | 'PROJET' | 'AUTRE';
+  url?: string;
+  type?: string;
+  size?: number;
+  dateAjout: string;
+  description?: string;
+  uploadedBy?: string;
+}
+
+export interface MandatRealisation {
+  id: string;
+  mandatId: string;
+  titre: string;
+  description: string;
+  date: string;
+  categorie: RealisationCategory;
+  responsable: string;
+  responsableId?: string;
+  statut: RealisationStatus;
+  documents?: MandatDocument[];
+  indicateurs?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface MandatBilan {
+  objectifsInitiaux?: string;
+  objectifsRealises?: string;
+  objectifsNonRealises?: string;
+  principalesRealisations?: string;
+  difficultes?: string;
+  resultats?: string;
+  recommandationsSuivant?: string;
+  dateBilan?: string;
+  redigePar?: string;
+  documentsBilan?: MandatDocument[];
+}
+
+export interface Mandat {
+  id: string;
+  intitule: string; // Ex: 'Mandat 2026 — 2028'
+  dateDebut: string; // YYYY-MM-DD
+  dateFin: string; // YYYY-MM-DD
+  description: string;
+  responsables: string[]; // Ex: ['Modou Mbaye (Président)', 'Amina Diop (SG)', 'Amadou Sy (Trésorier)']
+  statut: MandatStatus;
+  realisations: MandatRealisation[];
+  documents: MandatDocument[];
+  bilan?: MandatBilan;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+// ==========================================
+// 📚 DOCUMENTS UTILES (RÉFÉRENTS & ADMIN)
+// ==========================================
+
+export type DocumentCategory = 
+  | 'PRESENTATION' 
+  | 'OFFICIELS' 
+  | 'GUIDE_ADHERENT' 
+  | 'INFOS_PRATIQUES' 
+  | 'FORMULAIRES' 
+  | 'AUTRE';
+
+export type DocumentPublishStatus = 'PUBLIE' | 'BROUILLON' | 'ARCHIVE';
+
+export interface DocumentVersion {
+  id: string;
+  version: string;
+  date: string;
+  notes?: string;
+  fileUrl?: string;
+  fileName?: string;
+  fileSize?: number;
+  authorName?: string;
+}
+
+export interface UsefulDocument {
+  id: string;
+  name: string;
+  description: string;
+  category: DocumentCategory;
+  customCategoryName?: string;
+  fileUrl?: string;
+  fileName: string;
+  fileType: string;
+  fileSize?: number;
+  version: string; // Ex: '2.1'
+  datePublication: string;
+  dateMiseAJour: string;
+  statut: DocumentPublishStatus;
+  ordreAffichage?: number;
+  authorName?: string;
+  versionsHistorique?: DocumentVersion[];
+  tags?: string[];
+  content?: string;
+}
+

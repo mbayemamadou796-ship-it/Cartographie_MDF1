@@ -1,6 +1,6 @@
 {
   "name": "Cartographie MDF",
-  "description": "Application web de cartographie interactive, annuaire des membres et système de reporting hebdomadaire des référents de zone MDF.",
+  "description": "Application web de cartographie interactive, annuaire des membres, remontées hebdomadaires des référents, archives & bilans des mandats, et gestion des documents utiles MDF.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

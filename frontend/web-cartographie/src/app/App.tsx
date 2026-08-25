@@ -35,6 +35,8 @@ import { FRENCH_ZONES } from '../modules/membres/AdminMemberFormModal';
 import { geocodeVille, calculateCityOffsetCoordinates } from '../services/geocodingService';
 import { ReportingsView } from '../modules/reportings/ReportingsView';
 import { ReportingService } from '../services/reportingService';
+import { MandatsView } from '../modules/mandats/MandatsView';
+import { DocumentsView } from '../modules/documents/DocumentsView';
 import { CheckCircle2, MapPin, Users, ArrowRight, Layers, FileText, ExternalLink, ClipboardList } from 'lucide-react';
 
 const LOCAL_STORAGE_KEY = 'mbok_de_france_members_v1';
@@ -612,8 +614,8 @@ export default function App() {
   // Security Guard: Reset active tab for non-admin users if viewing an admin-only tab
   useEffect(() => {
     const allowedTabs = userRole === 'admin'
-      ? ['dashboard', 'directory', 'zones', 'reportings', 'demandes', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
-      : ['dashboard', 'directory', 'zones', 'reportings'];
+      ? ['dashboard', 'directory', 'zones', 'reportings', 'documents', 'mandats', 'demandes', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
+      : ['dashboard', 'directory', 'zones', 'reportings', 'documents'];
 
     if (!allowedTabs.includes(activeTab)) {
       setActiveTab('directory');
@@ -1960,6 +1962,26 @@ export default function App() {
             onSubmitReport={handleCreateWeeklyReport}
             onUpdateStatus={handleUpdateWeeklyReportStatus}
             onDeleteReport={handleDeleteWeeklyReport}
+          />
+        )}
+
+        {/* Tab: Documents Utiles (Référents & Admin) */}
+        {activeTab === 'documents' && (
+          <DocumentsView
+            userRole={userRole}
+            currentUser={currentUser}
+            onShowToast={showToast}
+            onLogAudit={(category, action, details, severity) => addAuditLog(category, action, details, severity)}
+          />
+        )}
+
+        {/* Tab: Archives & Mandats (Référents & Admin) */}
+        {activeTab === 'mandats' && (
+          <MandatsView
+            userRole={userRole}
+            users={users}
+            onShowToast={showToast}
+            onLogAudit={(category, action, details, severity) => addAuditLog(category, action, details, severity)}
           />
         )}
 
