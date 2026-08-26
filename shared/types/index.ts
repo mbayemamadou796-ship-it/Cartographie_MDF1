@@ -32,7 +32,7 @@ export type SortOption = 'nom_asc' | 'nom_desc' | 'ville_asc' | 'organisation_as
 
 export type QualityFilter = 'all' | 'no_phone' | 'no_email' | 'no_location' | 'duplicates';
 
-export type ActiveTab = 'dashboard' | 'directory' | 'zones' | 'reportings' | 'demandes' | 'mandats' | 'documents' | 'users' | 'quality' | 'import_export' | 'audit_logs' | 'settings';
+export type ActiveTab = 'dashboard' | 'directory' | 'zones' | 'reportings' | 'rencontres' | 'demandes' | 'mandats' | 'documents' | 'users' | 'quality' | 'import_export' | 'audit_logs' | 'settings';
 
 export type ReportingStatus = 'NOUVEAU' | 'EN_COURS' | 'TRAITE';
 export type ReportingType = 'PERIODIQUE' | 'PONCTUEL';
@@ -364,5 +364,75 @@ export interface UsefulDocument {
   versionsHistorique?: DocumentVersion[];
   tags?: string[];
   content?: string;
+}
+
+// ==========================================
+// 🕌 RENCONTRES & SONDAGES (MDF RENCONTRES)
+// ==========================================
+
+export type RencontreStatut = 
+  | 'BROUILLON' 
+  | 'SONDAGE_OUVERT' 
+  | 'SONDAGE_FERME' 
+  | 'PREPARATION' 
+  | 'TERMINEE' 
+  | 'ARCHIVEE';
+
+export type RencontreParticipation = 'OUI' | 'NON' | 'INCERTAIN';
+
+export type RencontreDureePresence = 'TROIS_JOURS' | 'WEEK_END';
+
+export type RencontreDomaineAide = 
+  | 'LOGISTIQUE' 
+  | 'TRANSPORT' 
+  | 'INSTALLATION_RANGEMENT' 
+  | 'CUISINE_REPAS' 
+  | 'ACCUEIL' 
+  | 'COMMUNICATION' 
+  | 'AUTRE';
+
+export interface Rencontre {
+  id: string;
+  nom: string; // Ex: 'Rencontre MDF 2026'
+  annee: number; // Ex: 2026
+  description: string;
+  messageAccueil?: string;
+  dateDebut: string; // YYYY-MM-DD
+  dateFin: string; // YYYY-MM-DD
+  dateAffichage?: string; // Ex: 'Du 25 au 27 décembre 2026'
+  lieu: string; // Ex: 'Toulouse'
+  adresse: string; // Ex: '424 Montgay, 31560 Nailloux, Toulouse'
+  dateLimite: string; // YYYY-MM-DD (ex: '2026-11-30')
+  dateLimiteAffichage?: string; // Ex: '30 novembre 2026'
+  statut: RencontreStatut;
+  isDefault?: boolean;
+  bureauNotes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface RencontreResponse {
+  id: string;
+  rencontreId: string;
+  memberId?: string; // Linked directly to existing member id
+  nom: string;
+  prenom: string;
+  email: string;
+  telephone: string;
+  zone: string;
+  referentName?: string;
+  ville?: string;
+  
+  // Sondage fields
+  participation: RencontreParticipation; // 'OUI' | 'NON' | 'INCERTAIN'
+  dureePresence?: RencontreDureePresence; // 'TROIS_JOURS' | 'WEEK_END' (si OUI)
+  aideOrganisation: boolean; // true = Oui, false = Non
+  domainesAide?: string[]; // ['Logistique', 'Transport', etc.]
+  autrePrecision?: string; // Si 'Autre' est sélectionné
+  
+  remarques?: string;
+  dateReponse: string; // ISO string / formatted date
+  createdAt: string;
+  updatedAt?: string;
 }
 

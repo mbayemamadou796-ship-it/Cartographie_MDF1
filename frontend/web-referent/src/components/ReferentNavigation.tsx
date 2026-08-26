@@ -1,17 +1,19 @@
 import React from 'react';
 
-export type ReferentTab = 'dashboard' | 'zone' | 'members' | 'new_report' | 'my_reports' | 'documents' | 'profile';
+export type ReferentTab = 'dashboard' | 'rencontres' | 'zone' | 'members' | 'new_report' | 'my_reports' | 'documents' | 'profile';
 
 interface ReferentNavigationProps {
   activeTab: ReferentTab;
   onTabChange: (tab: ReferentTab) => void;
   pendingCount?: number;
+  activeRencontreResponsesCount?: number;
 }
 
 export const ReferentNavigation: React.FC<ReferentNavigationProps> = ({
   activeTab,
   onTabChange,
-  pendingCount = 0
+  pendingCount = 0,
+  activeRencontreResponsesCount = 0
 }) => {
   interface TabItem {
     id: ReferentTab;
@@ -22,6 +24,7 @@ export const ReferentNavigation: React.FC<ReferentNavigationProps> = ({
 
   const tabs: TabItem[] = [
     { id: 'dashboard', label: 'Tableau de bord', icon: '📊' },
+    { id: 'rencontres', label: 'Rencontre MDF', icon: '🕌', badge: activeRencontreResponsesCount > 0 ? activeRencontreResponsesCount : undefined },
     { id: 'zone', label: 'Ma zone', icon: '📍' },
     { id: 'members', label: 'Mes membres', icon: '👥' },
     { id: 'new_report', label: 'Nouveau reporting / Cas', icon: '✍️' },

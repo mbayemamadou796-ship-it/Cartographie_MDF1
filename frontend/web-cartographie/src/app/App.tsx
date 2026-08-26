@@ -37,6 +37,10 @@ import { ReportingsView } from '../modules/reportings/ReportingsView';
 import { ReportingService } from '../services/reportingService';
 import { MandatsView } from '../modules/mandats/MandatsView';
 import { DocumentsView } from '../modules/documents/DocumentsView';
+import { RencontresView } from '../modules/rencontres/RencontresView';
+import { RencontreService } from '../services/rencontreService';
+import { AppRencontre } from '../../../web-rencontre/src/app/AppRencontre';
+import { AppReferent } from '../../../web-referent/src/app/AppReferent';
 import { CheckCircle2, MapPin, Users, ArrowRight, Layers, FileText, ExternalLink, ClipboardList } from 'lucide-react';
 
 const LOCAL_STORAGE_KEY = 'mbok_de_france_members_v1';
@@ -405,11 +409,14 @@ export default function App() {
     }
   }, [currentUser]);
 
-  // Mode of App: 'cartographie', 'referent', 'admin', or 'formulaire'
-  const [appMode, setAppMode] = useState<'cartographie' | 'referent' | 'admin' | 'formulaire'>(() => {
+  // Mode of App: 'cartographie', 'referent', 'admin', 'formulaire', or 'rencontre'
+  const [appMode, setAppMode] = useState<'cartographie' | 'referent' | 'admin' | 'formulaire' | 'rencontre'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const appParam = params.get('app');
+      if (appParam === 'rencontre' || window.location.pathname.includes('/rencontre')) {
+        return 'rencontre';
+      }
       if (appParam === 'formulaire' || window.location.pathname.includes('/formulaire')) {
         return 'formulaire';
       }
@@ -426,7 +433,7 @@ export default function App() {
     return 'cartographie';
   });
 
-  const switchAppMode = (mode: 'cartographie' | 'referent' | 'admin' | 'formulaire') => {
+  const switchAppMode = (mode: 'cartographie' | 'referent' | 'admin' | 'formulaire' | 'rencontre') => {
     setAppMode(mode);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -439,7 +446,9 @@ export default function App() {
     const handlePopState = () => {
       const params = new URLSearchParams(window.location.search);
       const appParam = params.get('app');
-      if (appParam === 'formulaire') {
+      if (appParam === 'rencontre') {
+        setAppMode('rencontre');
+      } else if (appParam === 'formulaire') {
         setAppMode('formulaire');
       } else if (appParam === 'referent') {
         setAppMode('referent');
@@ -614,8 +623,8 @@ export default function App() {
   // Security Guard: Reset active tab for non-admin users if viewing an admin-only tab
   useEffect(() => {
     const allowedTabs = userRole === 'admin'
-      ? ['dashboard', 'directory', 'zones', 'reportings', 'documents', 'mandats', 'demandes', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
-      : ['dashboard', 'directory', 'zones', 'reportings', 'documents'];
+      ? ['dashboard', 'rencontres', 'directory', 'zones', 'reportings', 'documents', 'mandats', 'demandes', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
+      : ['dashboard', 'rencontres', 'directory', 'zones', 'reportings', 'documents'];
 
     if (!allowedTabs.includes(activeTab)) {
       setActiveTab('directory');
@@ -1752,6 +1761,11 @@ export default function App() {
     return <AppFormulaire onSwitchToBureau={() => switchAppMode('cartographie')} logoUrl={appSettings.logoUrl} />;
   }
 
+  // Public Rencontre Survey Application (Accessible directly via ?app=rencontre or /rencontre without requiring login)
+  if (appMode === 'rencontre') {
+    return <AppRencontre onSwitchToBureau={() => switchAppMode('cartographie')} logoUrl={appSettings.logoUrl} />;
+  }
+
   if (!currentUser) {
     return (
       <LoginScreen
@@ -1759,6 +1773,21 @@ export default function App() {
         logoUrl={appSettings.logoUrl}
         associationName={appSettings.associationName}
         tagline={appSettings.tagline}
+      />
+    );
+  }
+
+  // Referent Portal Application (Accessible via ?app=referent or portal switcher)
+  if (appMode === 'referent') {
+    return (
+      <AppReferent
+        currentUser={currentUser}
+        members={members}
+        customZones={customZones}
+        reports={weeklyReports}
+        onUpdateReports={setWeeklyReports}
+        onLogout={handleLogout}
+        onSwitchPortal={switchAppMode}
       />
     );
   }
@@ -1782,6 +1811,11 @@ export default function App() {
         onEditLogoClick={() => setIsEditLogoModalOpen(true)}
         currentUser={currentUser}
         onLogout={handleLogout}
+        onSwitchPortal={switchAppMode}
+        onNavigateToTab={(tab) => {
+          setActiveTab(tab);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       {/* Navigation Tabs Bar */}
@@ -1792,11 +1826,13 @@ export default function App() {
           if (tab === 'directory') {
             setIsFiltersOpen(false);
           }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         userRole={userRole}
         qualityIssueCount={qualityIssueCount}
         pendingDemandesCount={pendingDemandesCount}
         pendingReportingsCount={pendingReportingsCount}
+        activeRencontreResponsesCount={RencontreService.getActiveRencontreResponsesCount()}
       />
 
       {/* Collapsible Filters Panel (When opened in directory tab) */}
@@ -1814,6 +1850,20 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
         
+        {/* Tab: Rencontres & Sondages (MDF Bureau & Référents) */}
+        {activeTab === 'rencontres' && (
+          <RencontresView
+            userRole={userRole}
+            currentUser={currentUser}
+            members={scopedMembers}
+            onShowToast={showToast}
+            onOpenPublicSurvey={(rencontreId) => {
+              switchAppMode('rencontre');
+            }}
+            onSelectMember={(member) => setActiveDetailsMember(member)}
+          />
+        )}
+
         {/* Tab 1: Dashboard */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1829,7 +1879,11 @@ export default function App() {
                 handleFilterChange({ qualityFilter: qf });
                 setActiveTab('directory');
               }}
-              onNavigateToTab={(tab) => setActiveTab(tab)}
+              onNavigateToTab={(tab) => {
+                setActiveTab(tab);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenPublicRencontre={() => switchAppMode('rencontre')}
               onSelectMemberDetails={(member) => setActiveDetailsMember(member)}
             />
 

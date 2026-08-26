@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Search, Filter, Shield, ShieldCheck, Upload, Download, X, LogOut, User as UserIcon } from 'lucide-react';
-import { UserRole, AppUser } from '../types';
+import { Search, Filter, Shield, ShieldCheck, Upload, Download, X, LogOut, User as UserIcon, ExternalLink, Calendar } from 'lucide-react';
+import { UserRole, AppUser, ActiveTab } from '../types';
 import { LogoMbok } from './LogoMbok';
 
 interface HeaderProps {
@@ -15,7 +15,8 @@ interface HeaderProps {
   onEditLogoClick?: () => void;
   currentUser?: AppUser | null;
   onLogout?: () => void;
-  onSwitchPortal?: (portal: 'cartographie' | 'referent' | 'admin' | 'formulaire') => void;
+  onSwitchPortal?: (portal: 'cartographie' | 'referent' | 'admin' | 'formulaire' | 'rencontre') => void;
+  onNavigateToTab?: (tab: ActiveTab) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -30,17 +31,18 @@ export const Header: React.FC<HeaderProps> = ({
   onEditLogoClick,
   currentUser,
   onLogout,
-  onSwitchPortal
+  onSwitchPortal,
+  onNavigateToTab
 }) => {
   const [showExportMenu, setShowExportMenu] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-emerald-200 shadow-xs transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-3 sm:gap-4">
           
           {/* Brand Logo & Name */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <LogoMbok
               size="md"
               showText={true}
@@ -54,6 +56,20 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Action Buttons & Profile (Right aligned) */}
           <div className="flex items-center gap-2 sm:gap-2.5">
+
+            {/* DIRECT ACCESS LINK TO WEB-RENCONTRE (Requested by User) */}
+            {onSwitchPortal && (
+              <button
+                onClick={() => onSwitchPortal('rencontre')}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-gradient-to-r from-emerald-800 via-teal-900 to-emerald-950 hover:from-emerald-700 hover:to-teal-800 text-white text-xs font-black rounded-xl border border-emerald-500/40 shadow-sm transition-all active:scale-95 cursor-pointer"
+                title="Accéder directement à l'application web-rencontre (Sondage public de participation)"
+              >
+                <span className="text-sm">🕌</span>
+                <span className="hidden sm:inline font-['Outfit'] font-black tracking-wide">Web-Rencontre 2026</span>
+                <span className="sm:hidden font-['Outfit'] font-black">Rencontre</span>
+                <ExternalLink className="w-3 h-3 text-emerald-300 ml-0.5" />
+              </button>
+            )}
 
             {/* Export Dropdown */}
             <div className="relative">
@@ -148,3 +164,4 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
+

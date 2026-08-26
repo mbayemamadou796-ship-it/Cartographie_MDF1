@@ -12,7 +12,8 @@ import {
   FileText, 
   ClipboardList,
   FolderArchive,
-  BookOpen
+  BookOpen,
+  CalendarCheck2
 } from 'lucide-react';
 
 interface NavigationTabsProps {
@@ -22,6 +23,7 @@ interface NavigationTabsProps {
   qualityIssueCount: number;
   pendingDemandesCount?: number;
   pendingReportingsCount?: number;
+  activeRencontreResponsesCount?: number;
 }
 
 export const NavigationTabs: React.FC<NavigationTabsProps> = ({
@@ -30,7 +32,8 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
   userRole,
   qualityIssueCount,
   pendingDemandesCount = 0,
-  pendingReportingsCount = 0
+  pendingReportingsCount = 0,
+  activeRencontreResponsesCount = 0
 }) => {
   const tabs = [
     {
@@ -38,6 +41,13 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
       label: 'Tableau de bord',
       icon: LayoutDashboard,
       badge: null
+    },
+    {
+      id: 'rencontres' as ActiveTab,
+      label: 'Rencontres & Sondages',
+      icon: CalendarCheck2,
+      badge: activeRencontreResponsesCount > 0 ? activeRencontreResponsesCount : null,
+      badgeColor: 'bg-emerald-800 text-white'
     },
     {
       id: 'directory' as ActiveTab,
@@ -112,7 +122,7 @@ export const NavigationTabs: React.FC<NavigationTabsProps> = ({
 
   const visibleTabs = userRole === 'admin'
     ? tabs
-    : tabs.filter((t) => ['dashboard', 'directory', 'zones', 'reportings', 'documents'].includes(t.id));
+    : tabs.filter((t) => ['dashboard', 'rencontres', 'directory', 'zones', 'reportings', 'documents'].includes(t.id));
 
   return (
     <div className="bg-white border-b border-emerald-200 sticky top-[61px] z-20 shadow-2xs">
