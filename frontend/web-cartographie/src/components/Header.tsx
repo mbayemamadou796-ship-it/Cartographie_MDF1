@@ -57,6 +57,20 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Action Buttons & Profile (Right aligned) */}
           <div className="flex items-center gap-2 sm:gap-2.5">
 
+            {/* DIRECT ACCESS LINK TO WEB-FORMULAIRE (Requested by User) */}
+            {onSwitchPortal && (
+              <button
+                onClick={() => onSwitchPortal('formulaire')}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-black rounded-xl border border-emerald-400/40 shadow-sm transition-all active:scale-95 cursor-pointer"
+                title="Accéder au formulaire membre (Inscription / Mise à jour avec sélection des villes et statut recherche d'emploi)"
+              >
+                <span className="text-sm">📝</span>
+                <span className="hidden sm:inline font-['Outfit'] font-black tracking-wide">Web-Formulaire</span>
+                <span className="sm:hidden font-['Outfit'] font-black">Formulaire</span>
+                <ExternalLink className="w-3 h-3 text-emerald-100 ml-0.5" />
+              </button>
+            )}
+
             {/* DIRECT ACCESS LINK TO WEB-RENCONTRE (Requested by User) */}
             {onSwitchPortal && (
               <button

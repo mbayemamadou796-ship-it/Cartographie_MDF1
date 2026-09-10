@@ -1,4 +1,5 @@
 import { DemandeMember } from '../types';
+import { isJobSeekingStatus, lookupFrenchCommune, normalizeCommuneName } from '../../../../shared/utils/frenchCommunes';
 
 const DEMANDES_STORAGE_KEY = 'mbok_de_france_demandes_v1';
 
@@ -26,12 +27,23 @@ export class DemandeService {
 
   static submitDemande(demandeData: Omit<DemandeMember, 'id' | 'status' | 'createdAt'>): DemandeMember {
     const existing = this.getDemandes();
+    
+    // Backend rule 1: If job seeking, organisation MUST be null / undefined
+    const isJobSeeking = isJobSeekingStatus(demandeData.situationProfessionnelle);
+    const cleanedOrganisation = isJobSeeking ? undefined : (demandeData.organisation?.trim() || undefined);
+
+    // Backend rule 2: Normalized commune name
+    const normalizedCity = normalizeCommuneName(demandeData.ville || '');
+
     const newDemande: DemandeMember = {
       ...demandeData,
+      ville: normalizedCity || demandeData.ville,
+      organisation: cleanedOrganisation,
       id: `dem-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       status: 'EN_ATTENTE',
       createdAt: new Date().toISOString()
     };
+
     existing.unshift(newDemande);
     this.saveDemandes(existing);
     return newDemande;
@@ -54,3 +66,4 @@ export class DemandeService {
     return demandes;
   }
 }
+
