@@ -65,5 +65,11 @@ export class DemandeService {
     }
     return demandes;
   }
+
+  static deleteDemande(id: string): DemandeMember[] {
+    const demandes = this.getDemandes().filter(d => d.id !== id);
+    this.saveDemandes(demandes);
+    return demandes;
+  }
 }
 

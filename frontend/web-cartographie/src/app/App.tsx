@@ -466,7 +466,12 @@ export default function App() {
   const [demandes, setDemandes] = useState<DemandeMember[]>(() => {
     const existing = DemandeService.getDemandes();
     if (existing && existing.length > 0) {
-      return existing;
+      // Exclude requests that were already validated (they are already integrated as members in zones)
+      const activeDemandes = existing.filter((d) => d.status !== 'VALIDEE');
+      if (activeDemandes.length !== existing.length) {
+        DemandeService.saveDemandes(activeDemandes);
+      }
+      return activeDemandes;
     }
     // Seed sample pending demandes if empty for initial test
     const initialDemandes: DemandeMember[] = [
@@ -511,7 +516,12 @@ export default function App() {
   useEffect(() => {
     const syncDemandesFromStorage = () => {
       const latest = DemandeService.getDemandes();
-      setDemandes(latest);
+      // Only keep non-validated requests (validated ones are integrated as members in zones)
+      const activeDemandes = latest.filter((d) => d.status !== 'VALIDEE');
+      if (activeDemandes.length !== latest.length) {
+        DemandeService.saveDemandes(activeDemandes);
+      }
+      setDemandes(activeDemandes);
     };
 
     window.addEventListener('storage', syncDemandesFromStorage);
@@ -803,12 +813,8 @@ export default function App() {
       });
     });
 
-    // 4. Update demand status
-    const updatedDemandesList = DemandeService.updateDemandeStatus(
-      demandeId,
-      'VALIDEE',
-      currentUser?.name || 'Administrateur MDF'
-    );
+    // 4. Remove demand from active requests (integrated as permanent member in zone)
+    const updatedDemandesList = DemandeService.deleteDemande(demandeId);
     setDemandes(updatedDemandesList);
 
     // 5. Audit Log
@@ -833,6 +839,12 @@ export default function App() {
 
     recordDataUpdate();
     showToast(`Demande de ${newMember.prenom} ${newMember.nom} validée et intégrée à la Zone ${assignedZone} !`);
+  };
+
+  const handleDeleteDemande = (demandeId: string) => {
+    const updatedDemandesList = DemandeService.deleteDemande(demandeId);
+    setDemandes(updatedDemandesList);
+    showToast('Demande supprimée de la liste.');
   };
 
   const handleRefuserDemande = (demandeId: string, reason?: string) => {
@@ -2046,6 +2058,7 @@ export default function App() {
             userRole={userRole}
             onValiderDemande={handleValiderDemande}
             onRefuserDemande={handleRefuserDemande}
+            onDeleteDemande={handleDeleteDemande}
           />
         )}
 
