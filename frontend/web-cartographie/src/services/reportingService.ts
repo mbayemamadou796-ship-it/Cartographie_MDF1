@@ -525,6 +525,21 @@ export interface PilotageStatsResult {
   delaiMoyenTraitementJours: number; // Average treatment time in days
   tauxRegularite: number; // Percentage
   casUrgents: number;
+
+  // Flux 1: Cas issus des demandes ponctuelles (PONCTUEL)
+  casPonctuelsTotal: number;
+  casPonctuelsTraites: number;
+  casPonctuelsEnCours: number;
+  casPonctuelsNouveaux: number;
+  casPonctuelsUrgents: number;
+  tauxTraitementCasPonctuels: number;
+
+  // Flux 2: Reportings mensuels des référents (PERIODIQUE)
+  reportingsMensuelsTotal: number;
+  reportingsMensuelsValides: number;
+  reportingsMensuelsEnRevue: number;
+  reportingsMensuelsNouveaux: number;
+  tauxValidationMensuels: number;
   
   // Charts & breakdowns
   chartRemontesVsTraites: Array<{
@@ -532,6 +547,9 @@ export interface PilotageStatsResult {
     remontes: number;
     traites: number;
     enCours: number;
+    casPonctuels: number;
+    casPonctuelsTraites: number;
+    mensuels: number;
   }>;
   chartActivityPerReferent: Array<{
     referentName: string;
@@ -539,6 +557,8 @@ export interface PilotageStatsResult {
     count: number;
     traites: number;
     enCours: number;
+    ponctuelsCount: number;
+    mensuelsCount: number;
   }>;
   chartStatusDistribution: Array<{
     name: string;
@@ -560,6 +580,12 @@ export interface PilotageStatsResult {
     urgences: number;
     tauxTraitement: number;
     delaiMoyen: number;
+    ponctuelsTotal: number;
+    ponctuelsTraites: number;
+    ponctuelsEnCours: number;
+    ponctuelsNouveaux: number;
+    mensuelsTotal: number;
+    mensuelsValides: number;
   }>;
   referentsRanking: Array<{
     referentName: string;
@@ -569,6 +595,8 @@ export interface PilotageStatsResult {
     traites: number;
     enCours: number;
     urgents: number;
+    ponctuelsCount: number;
+    mensuelsCount: number;
     delaiMoyenReponse: number;
     regularite: number;
   }>;
@@ -963,15 +991,39 @@ export class ReportingService {
    */
   static calculatePilotage(reports: WeeklyReport[]): PilotageStatsResult {
     const totalRemontees = reports.length;
-    const casRemontees = reports.length; // Tous les signalements sont des cas enregistrés
+
+    const ponctuels = reports.filter((r) => r.type === 'PONCTUEL');
+    const mensuels = reports.filter((r) => (r.type || 'PERIODIQUE') === 'PERIODIQUE');
+
+    // Flux 1: Cas ponctuels
+    const casPonctuelsTotal = ponctuels.length;
+    const casPonctuelsTraites = ponctuels.filter((r) => r.status === 'TRAITE').length;
+    const casPonctuelsEnCours = ponctuels.filter((r) => r.status === 'EN_COURS').length;
+    const casPonctuelsNouveaux = ponctuels.filter((r) => r.status === 'NOUVEAU').length;
+    const casPonctuelsUrgents = ponctuels.filter((r) => r.priority === 'URGENT' || r.urgenceLevel >= 4).length;
+    const tauxTraitementCasPonctuels = casPonctuelsTotal > 0
+      ? Math.round((casPonctuelsTraites / casPonctuelsTotal) * 1000) / 10
+      : 0;
+
+    // Flux 2: Reportings mensuels
+    const reportingsMensuelsTotal = mensuels.length;
+    const reportingsMensuelsValides = mensuels.filter((r) => r.status === 'TRAITE').length;
+    const reportingsMensuelsEnRevue = mensuels.filter((r) => r.status === 'EN_COURS').length;
+    const reportingsMensuelsNouveaux = mensuels.filter((r) => r.status === 'NOUVEAU').length;
+    const tauxValidationMensuels = reportingsMensuelsTotal > 0
+      ? Math.round((reportingsMensuelsValides / reportingsMensuelsTotal) * 1000) / 10
+      : 0;
+
+    // Global / active subset counts
+    const casRemontees = reports.length;
     const casTraites = reports.filter((r) => r.status === 'TRAITE').length;
     const casEnCours = reports.filter((r) => r.status === 'EN_COURS').length;
     const casNouveaux = reports.filter((r) => r.status === 'NOUVEAU').length;
     const casUrgents = reports.filter((r) => r.priority === 'URGENT' || r.urgenceLevel >= 4).length;
 
-    // Taux de traitement = (Cas traités / Cas remontés) * 100
-    const tauxTraitement = casRemontees > 0 
-      ? Math.round((casTraites / casRemontees) * 1000) / 10 
+    // Taux de traitement
+    const tauxTraitement = casRemontees > 0
+      ? Math.round((casTraites / casRemontees) * 1000) / 10
       : 0;
 
     // Calcul des délais réels
@@ -1005,25 +1057,34 @@ export class ReportingService {
       }
     });
 
-    const delaiMoyenReponseJours = countResponse > 0 
-      ? Math.round((totalResponseDays / countResponse) * 10) / 10 
-      : 1.8;
+    const delaiMoyenReponseJours = countResponse > 0
+      ? Math.round((totalResponseDays / countResponse) * 10) / 10
+      : 0;
 
-    const delaiMoyenTraitementJours = countTreatment > 0 
-      ? Math.round((totalTreatmentDays / countTreatment) * 10) / 10 
-      : 2.4;
+    const delaiMoyenTraitementJours = countTreatment > 0
+      ? Math.round((totalTreatmentDays / countTreatment) * 10) / 10
+      : 0;
 
-    // Régularité = reportings réalisés vs attendus (estimé sur mois actifs)
-    const tauxRegularite = Math.min(100, Math.round((totalRemontees / Math.max(1, totalRemontees * 1.15)) * 100));
+    // Régularité basée sur la part des reportings mensuels validés/soumis
+    const tauxRegularite = reportingsMensuelsTotal > 0
+      ? Math.min(100, Math.round((reportingsMensuelsTotal / Math.max(1, reportingsMensuelsTotal + Math.max(0, casPonctuelsUrgents > 0 ? 1 : 0))) * 100))
+      : 0;
 
-    // Graphique 1 : Cas remontés vs Cas traités par mois
-    const monthsMap: Record<string, { period: string; remontes: number; traites: number; enCours: number }> = {};
-    
-    // Sort reports chronologically
+    // Graphique 1 : Cas remontés vs Cas traités par mois (avec séparation Ponctuels vs Mensuels)
+    const monthsMap: Record<string, {
+      period: string;
+      remontes: number;
+      traites: number;
+      enCours: number;
+      casPonctuels: number;
+      casPonctuelsTraites: number;
+      mensuels: number;
+    }> = {};
+
     const sortedReports = [...reports].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
     sortedReports.forEach((r) => {
-      const d = new Date(r.createdAt);
+      const d = new Date(r.semaineLundi || r.createdAt);
       if (!isNaN(d.getTime())) {
         const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
         const monthLabel = d.toLocaleDateString('fr-FR', { month: 'short' });
@@ -1034,7 +1095,10 @@ export class ReportingService {
             period: capitalized,
             remontes: 0,
             traites: 0,
-            enCours: 0
+            enCours: 0,
+            casPonctuels: 0,
+            casPonctuelsTraites: 0,
+            mensuels: 0
           };
         }
 
@@ -1044,6 +1108,13 @@ export class ReportingService {
         } else if (r.status === 'EN_COURS') {
           monthsMap[monthKey].enCours += 1;
         }
+
+        if (r.type === 'PONCTUEL') {
+          monthsMap[monthKey].casPonctuels += 1;
+          if (r.status === 'TRAITE') monthsMap[monthKey].casPonctuelsTraites += 1;
+        } else {
+          monthsMap[monthKey].mensuels += 1;
+        }
       }
     });
 
@@ -1052,7 +1123,18 @@ export class ReportingService {
       .map((k) => monthsMap[k]);
 
     // Graphique 2 : Activité par Référent
-    const referentActivityMap: Record<string, { referentName: string; zone: string; email: string; count: number; traites: number; enCours: number; urgents: number; responseTimes: number[] }> = {};
+    const referentActivityMap: Record<string, {
+      referentName: string;
+      zone: string;
+      email: string;
+      count: number;
+      traites: number;
+      enCours: number;
+      urgents: number;
+      ponctuelsCount: number;
+      mensuelsCount: number;
+      responseTimes: number[];
+    }> = {};
 
     reports.forEach((r) => {
       const key = r.referentName || 'Référent inconnu';
@@ -1065,6 +1147,8 @@ export class ReportingService {
           traites: 0,
           enCours: 0,
           urgents: 0,
+          ponctuelsCount: 0,
+          mensuelsCount: 0,
           responseTimes: []
         };
       }
@@ -1073,6 +1157,11 @@ export class ReportingService {
       if (r.status === 'TRAITE') referentActivityMap[key].traites += 1;
       if (r.status === 'EN_COURS') referentActivityMap[key].enCours += 1;
       if (r.priority === 'URGENT' || r.urgenceLevel >= 4) referentActivityMap[key].urgents += 1;
+      if (r.type === 'PONCTUEL') {
+        referentActivityMap[key].ponctuelsCount += 1;
+      } else {
+        referentActivityMap[key].mensuelsCount += 1;
+      }
 
       const createdTime = new Date(r.createdAt).getTime();
       const responseTimeStr = r.dateReponse || r.reviewedAt;
@@ -1089,7 +1178,9 @@ export class ReportingService {
         zone: item.zone,
         count: item.count,
         traites: item.traites,
-        enCours: item.enCours
+        enCours: item.enCours,
+        ponctuelsCount: item.ponctuelsCount,
+        mensuelsCount: item.mensuelsCount
       }));
 
     // Graphique 3 : Répartition des cas par statut (Donut)
@@ -1115,19 +1206,55 @@ export class ReportingService {
       count
     }));
 
-    // Activité par Zone
-    const zoneMap: Record<string, { total: number; traites: number; enCours: number; nouveaux: number; urgences: number; treatmentDays: number[] }> = {};
+    // Activité par Zone (avec séparation Cas Ponctuels vs Reportings Mensuels)
+    const zoneMap: Record<string, {
+      total: number;
+      traites: number;
+      enCours: number;
+      nouveaux: number;
+      urgences: number;
+      ponctuelsTotal: number;
+      ponctuelsTraites: number;
+      ponctuelsEnCours: number;
+      ponctuelsNouveaux: number;
+      mensuelsTotal: number;
+      mensuelsValides: number;
+      treatmentDays: number[];
+    }> = {};
 
     reports.forEach((r) => {
       const z = r.zone || 'Non assignée';
       if (!zoneMap[z]) {
-        zoneMap[z] = { total: 0, traites: 0, enCours: 0, nouveaux: 0, urgences: 0, treatmentDays: [] };
+        zoneMap[z] = {
+          total: 0,
+          traites: 0,
+          enCours: 0,
+          nouveaux: 0,
+          urgences: 0,
+          ponctuelsTotal: 0,
+          ponctuelsTraites: 0,
+          ponctuelsEnCours: 0,
+          ponctuelsNouveaux: 0,
+          mensuelsTotal: 0,
+          mensuelsValides: 0,
+          treatmentDays: []
+        };
       }
       zoneMap[z].total += 1;
       if (r.status === 'TRAITE') zoneMap[z].traites += 1;
       if (r.status === 'EN_COURS') zoneMap[z].enCours += 1;
       if (r.status === 'NOUVEAU') zoneMap[z].nouveaux += 1;
       if (r.priority === 'URGENT' || r.urgenceLevel >= 4) zoneMap[z].urgences += 1;
+
+      if (r.type === 'PONCTUEL') {
+        zoneMap[z].ponctuelsTotal += 1;
+        if (r.status === 'TRAITE') zoneMap[z].ponctuelsTraites += 1;
+        if (r.status === 'EN_COURS') zoneMap[z].ponctuelsEnCours += 1;
+        if (r.status === 'NOUVEAU') zoneMap[z].ponctuelsNouveaux += 1;
+      } else {
+        zoneMap[z].mensuelsTotal += 1;
+        if (r.status === 'TRAITE') zoneMap[z].mensuelsValides += 1;
+      }
 
       if (r.status === 'TRAITE' && (r.dateTraitement || r.reviewedAt)) {
         const dTreat = (new Date(r.dateTraitement || r.reviewedAt!).getTime() - new Date(r.createdAt).getTime()) / (1000 * 3600 * 24);
@@ -1137,10 +1264,12 @@ export class ReportingService {
 
     const zoneActivitySummary = Object.entries(zoneMap)
       .map(([zone, data]) => {
-        const rate = data.total > 0 ? Math.round((data.traites / data.total) * 1000) / 10 : 0;
+        const rateBase = data.ponctuelsTotal > 0 ? data.ponctuelsTotal : data.total;
+        const rateDone = data.ponctuelsTotal > 0 ? data.ponctuelsTraites : data.traites;
+        const rate = rateBase > 0 ? Math.round((rateDone / rateBase) * 1000) / 10 : 0;
         const avgDays = data.treatmentDays.length > 0
           ? Math.round((data.treatmentDays.reduce((a, b) => a + b, 0) / data.treatmentDays.length) * 10) / 10
-          : 2.0;
+          : 0;
 
         return {
           zone,
@@ -1150,7 +1279,13 @@ export class ReportingService {
           nouveaux: data.nouveaux,
           urgences: data.urgences,
           tauxTraitement: rate,
-          delaiMoyen: avgDays
+          delaiMoyen: avgDays,
+          ponctuelsTotal: data.ponctuelsTotal,
+          ponctuelsTraites: data.ponctuelsTraites,
+          ponctuelsEnCours: data.ponctuelsEnCours,
+          ponctuelsNouveaux: data.ponctuelsNouveaux,
+          mensuelsTotal: data.mensuelsTotal,
+          mensuelsValides: data.mensuelsValides
         };
       })
       .sort((a, b) => b.total - a.total);
@@ -1160,8 +1295,8 @@ export class ReportingService {
       .map((ref) => {
         const avgResp = ref.responseTimes.length > 0
           ? Math.round((ref.responseTimes.reduce((a, b) => a + b, 0) / ref.responseTimes.length) * 10) / 10
-          : 2.1;
-        const reg = Math.min(100, Math.round((ref.count / Math.max(1, ref.count * 1.1)) * 100));
+          : 0;
+        const reg = ref.mensuelsCount > 0 ? 100 : Math.min(100, Math.round((ref.count / Math.max(1, ref.count * 1.1)) * 100));
 
         return {
           referentName: ref.referentName,
@@ -1171,6 +1306,8 @@ export class ReportingService {
           traites: ref.traites,
           enCours: ref.enCours,
           urgents: ref.urgents,
+          ponctuelsCount: ref.ponctuelsCount,
+          mensuelsCount: ref.mensuelsCount,
           delaiMoyenReponse: avgResp,
           regularite: reg
         };
@@ -1188,6 +1325,17 @@ export class ReportingService {
       delaiMoyenTraitementJours,
       tauxRegularite,
       casUrgents,
+      casPonctuelsTotal,
+      casPonctuelsTraites,
+      casPonctuelsEnCours,
+      casPonctuelsNouveaux,
+      casPonctuelsUrgents,
+      tauxTraitementCasPonctuels,
+      reportingsMensuelsTotal,
+      reportingsMensuelsValides,
+      reportingsMensuelsEnRevue,
+      reportingsMensuelsNouveaux,
+      tauxValidationMensuels,
       chartRemontesVsTraites,
       chartActivityPerReferent,
       chartStatusDistribution,

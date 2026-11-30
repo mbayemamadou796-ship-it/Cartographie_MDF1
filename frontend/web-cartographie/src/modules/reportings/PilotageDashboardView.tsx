@@ -19,6 +19,8 @@ import { ReportingWorkflowStepper } from './ReportingWorkflowStepper';
 
 export type ActiveKpiType = 
   | 'ALL_REMONTEES'
+  | 'CAS_PONCTUELS'
+  | 'REPORTINGS_MENSUELS'
   | 'CAS_REMONTES'
   | 'CAS_TRAITES'
   | 'CAS_EN_COURS'
@@ -69,11 +71,20 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
   const [activeKpi, setActiveKpi] = useState<ActiveKpiType>(null);
   const [focusSearch, setFocusSearch] = useState('');
 
+  // Helper to get YYYY-MM from a report (preferring semaineLundi for monthly attribution, fallback createdAt)
+  const getReportMonthKey = (r: WeeklyReport) => {
+    const dStr = r.semaineLundi || r.createdAt;
+    if (!dStr) return '';
+    const d = new Date(dStr);
+    if (isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  };
+
   // Extract unique available months
   const availableMonths = useMemo(() => {
     const monthsMap = new Map<string, string>();
     reports.forEach((r) => {
-      const dStr = r.createdAt || r.semaineLundi;
+      const dStr = r.semaineLundi || r.createdAt;
       if (dStr) {
         try {
           const d = new Date(dStr);
@@ -92,6 +103,26 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
       .map(([key, label]) => ({ key, label }));
   }, [reports]);
 
+  // Dedicated month selector for "Bilan Mensuel par Zone"
+  const [bilanMonth, setBilanMonth] = useState<string>('');
+  const effectiveBilanMonth = useMemo(() => {
+    if (selectedMonth !== 'ALL') return selectedMonth;
+    if (bilanMonth && availableMonths.some((m) => m.key === bilanMonth)) return bilanMonth;
+    return availableMonths[0]?.key || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  }, [selectedMonth, bilanMonth, availableMonths]);
+
+  const effectiveBilanMonthLabel = useMemo(() => {
+    const found = availableMonths.find((m) => m.key === effectiveBilanMonth);
+    if (found) return found.label;
+    const [y, m] = effectiveBilanMonth.split('-').map(Number);
+    if (y && m) {
+      const d = new Date(y, m - 1, 1);
+      const raw = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      return raw.charAt(0).toUpperCase() + raw.slice(1);
+    }
+    return effectiveBilanMonth;
+  }, [availableMonths, effectiveBilanMonth]);
+
   // Extract unique referents
   const availableReferents = useMemo(() => {
     const set = new Set<string>();
@@ -104,7 +135,7 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
   // Filtered reports according to all selected filters
   const filteredReports = useMemo(() => {
     return reports.filter((r) => {
-      const reportDate = new Date(r.createdAt || r.semaineLundi);
+      const reportDate = new Date(r.semaineLundi || r.createdAt);
       const now = new Date();
 
       // Month specific filter
@@ -168,6 +199,48 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
     return ReportingService.calculatePilotage(filteredReports);
   }, [filteredReports]);
 
+  // Monthly Zone Bilan Matrix for effectiveBilanMonth (strictly separates PERIODIQUE bilans vs PONCTUEL cases)
+  const monthlyZoneBilan = useMemo(() => {
+    const zonesToShow = selectedZone === 'ALL'
+      ? customZones
+      : customZones.filter((z) => z.name.toLowerCase() === selectedZone.toLowerCase());
+
+    const monthReports = reports.filter((r) => getReportMonthKey(r) === effectiveBilanMonth);
+
+    const rows = zonesToShow.map((zone) => {
+      const zoneReports = monthReports.filter(
+        (r) => r.zone?.trim().toLowerCase() === zone.name.trim().toLowerCase()
+      );
+      const mensuels = zoneReports.filter((r) => (r.type || 'PERIODIQUE') === 'PERIODIQUE');
+      const ponctuels = zoneReports.filter((r) => r.type === 'PONCTUEL');
+      const ponctuelsTraites = ponctuels.filter((r) => r.status === 'TRAITE').length;
+
+      return {
+        zone,
+        referentName: mensuels[0]?.referentName || zone.referentName || 'Non assigné',
+        mensuels,
+        latestMensuel: mensuels[0] || null,
+        ponctuelsCount: ponctuels.length,
+        ponctuelsTraites,
+        hasSubmittedMensuel: mensuels.length > 0,
+        isValidated: mensuels.some((m) => m.status === 'TRAITE')
+      };
+    });
+
+    const submittedZonesCount = rows.filter((r) => r.hasSubmittedMensuel).length;
+    const totalZonesCount = rows.length;
+    const coveragePct = totalZonesCount > 0 ? Math.round((submittedZonesCount / totalZonesCount) * 100) : 0;
+    const totalPonctuelsMonth = monthReports.filter((r) => r.type === 'PONCTUEL').length;
+
+    return {
+      rows,
+      submittedZonesCount,
+      totalZonesCount,
+      coveragePct,
+      totalPonctuelsMonth
+    };
+  }, [customZones, reports, effectiveBilanMonth, selectedZone]);
+
   // Reports matching active KPI card selection
   const kpiMatchedReports = useMemo(() => {
     if (!activeKpi) return [];
@@ -176,8 +249,17 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
 
     switch (activeKpi) {
       case 'ALL_REMONTEES':
-      case 'CAS_REMONTES':
         subset = filteredReports;
+        break;
+      case 'CAS_PONCTUELS':
+        subset = filteredReports.filter(r => r.type === 'PONCTUEL');
+        break;
+      case 'REPORTINGS_MENSUELS':
+      case 'REGULARITE':
+        subset = filteredReports.filter(r => (r.type || 'PERIODIQUE') === 'PERIODIQUE');
+        break;
+      case 'CAS_REMONTES':
+        subset = filteredReports.filter(r => r.type === 'PONCTUEL');
         break;
       case 'CAS_TRAITES':
       case 'CAS_TRAITES_IND':
@@ -187,16 +269,13 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
         subset = filteredReports.filter(r => r.status === 'EN_COURS');
         break;
       case 'TAUX_TRAITEMENT':
-        subset = filteredReports;
+        subset = filteredReports.filter(r => r.type === 'PONCTUEL');
         break;
       case 'DELAI_REPONSE':
         subset = filteredReports.filter(r => Boolean(r.dateReponse || (r.reponses && r.reponses.length > 0) || r.reviewedAt));
         break;
       case 'DELAI_TRAITEMENT':
         subset = filteredReports.filter(r => r.status === 'TRAITE');
-        break;
-      case 'REGULARITE':
-        subset = filteredReports.filter(r => r.type === 'PERIODIQUE');
         break;
       case 'CAS_OUVERTS':
         subset = filteredReports.filter(r => r.status === 'NOUVEAU' || r.status === 'EN_COURS');
@@ -227,40 +306,56 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
     switch (activeKpi) {
       case 'ALL_REMONTEES':
         return {
-          title: 'Toutes les remontées & signalements',
-          subtitle: 'Ensemble des 24 dossiers et reportings réguliers enregistrés dans l\'application',
+          title: 'Toutes les remontées & bilans',
+          subtitle: 'Vue cumulée des demandes ponctuelles et des reportings mensuels de zone',
           color: 'slate',
           targetStatus: 'ALL' as const,
           icon: Layers
         };
+      case 'CAS_PONCTUELS':
+        return {
+          title: 'Cas issus des Demandes Ponctuelles',
+          subtitle: 'Sollicitations ciblées, urgences et demandes d\'appui direct au Bureau National',
+          color: 'purple',
+          targetStatus: 'ALL' as const,
+          icon: Zap
+        };
+      case 'REPORTINGS_MENSUELS':
+        return {
+          title: 'Reportings Mensuels des Référents de Zone',
+          subtitle: 'Bilans mensuels d\'activité transmis par chaque référent pour récapituler les actions de sa zone',
+          color: 'blue',
+          targetStatus: 'ALL' as const,
+          icon: Calendar
+        };
       case 'CAS_REMONTES':
         return {
-          title: 'Ensemble des cas & dossiers remontés',
-          subtitle: 'Dossiers nécessitant un suivi opérationnel ou un appui du Bureau National',
+          title: 'Cas issus des Demandes Ponctuelles',
+          subtitle: 'Dossiers ponctuels nécessitant un suivi opérationnel ou un arbitrage du Bureau National',
           color: 'blue',
           targetStatus: 'ALL' as const,
           icon: AlertTriangle
         };
       case 'CAS_TRAITES':
         return {
-          title: 'Cas traités & résolus avec succès',
-          subtitle: 'Dossiers pour lesquels une solution concrète a été apportée et validée par le Bureau',
+          title: 'Dossiers traités & clôturés',
+          subtitle: 'Dossiers et bilans validés ou résolus avec succès par le Bureau',
           color: 'emerald',
           targetStatus: 'TRAITE' as const,
           icon: CheckCircle2
         };
       case 'CAS_EN_COURS':
         return {
-          title: 'Cas actuellement en cours de traitement',
-          subtitle: 'Dossiers pris en charge par le Bureau ou en phase d\'accompagnement active',
+          title: 'Dossiers actuellement en cours de traitement',
+          subtitle: 'Cas pris en charge par le Bureau ou reportings en cours de relecture',
           color: 'amber',
           targetStatus: 'EN_COURS' as const,
           icon: Clock
         };
       case 'TAUX_TRAITEMENT':
         return {
-          title: 'Analyse du Taux de Résolution & Dossiers associés',
-          subtitle: `Taux global de ${stats.tauxTraitement}% — ${stats.casTraites} dossiers résolus sur ${stats.casRemontees} cas`,
+          title: 'Analyse du Taux de Résolution des Cas Ponctuels',
+          subtitle: `Taux de résolution de ${stats.tauxTraitementCasPonctuels}% — ${stats.casPonctuelsTraites} cas résolus sur ${stats.casPonctuelsTotal} demandes ponctuelles`,
           color: 'emerald',
           targetStatus: 'ALL' as const,
           icon: TrendingUp
@@ -283,8 +378,8 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
         };
       case 'REGULARITE':
         return {
-          title: 'Reportings Périodiques Réguliers des Référents',
-          subtitle: `Taux de régularité global de ${stats.tauxRegularite}% sur les transmissions programmées d'antenne`,
+          title: 'Reportings Mensuels des Référents',
+          subtitle: `${stats.reportingsMensuelsTotal} bilan(s) mensuel(s) reçu(s) dont ${stats.reportingsMensuelsValides} validé(s)`,
           color: 'emerald',
           targetStatus: 'ALL' as const,
           icon: Calendar
@@ -333,8 +428,10 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
       onFilterStatus(kpiMeta.targetStatus);
     } else if (activeKpi === 'CAS_URGENTS' && onFilterPriority) {
       onFilterPriority('URGENT');
-    } else if (activeKpi === 'REGULARITE' && onFilterType) {
+    } else if ((activeKpi === 'REGULARITE' || activeKpi === 'REPORTINGS_MENSUELS') && onFilterType) {
       onFilterType('PERIODIQUE');
+    } else if ((activeKpi === 'CAS_PONCTUELS' || activeKpi === 'CAS_REMONTES') && onFilterType) {
+      onFilterType('PONCTUEL');
     } else if (onNavigateToCasManagement) {
       onNavigateToCasManagement();
     }
@@ -502,16 +599,16 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
           {/* Type */}
           <div>
             <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-              Type
+              Flux / Type
             </label>
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             >
-              <option value="ALL">Tous les types</option>
-              <option value="PERIODIQUE">📅 Périodique</option>
-              <option value="PONCTUEL">⚡ Ponctuel / Cas</option>
+              <option value="ALL">Tous les flux (Séparés)</option>
+              <option value="PONCTUEL">⚡ Cas Ponctuels</option>
+              <option value="PERIODIQUE">📅 Reportings Mensuels</option>
             </select>
           </div>
 
@@ -552,11 +649,228 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
         </div>
       </div>
 
-      {/* 3. Four Core KPIs + Taux de Traitement (Sections 6 & 7) — Clickable & Interactive */}
+      {/* 2B. Séparation claire des 2 flux : Cas issus des Demandes Ponctuelles vs Reportings Mensuels par Zone */}
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+          <div>
+            <h3 className="text-sm font-black text-slate-900 font-['Outfit'] uppercase tracking-wide flex items-center gap-2">
+              <Layers className="w-4 h-4 text-emerald-700" />
+              <span>Distinction des deux flux de Reporting</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              Séparation nette entre les <strong className="text-purple-800">cas issus des demandes ponctuelles</strong> et les <strong className="text-blue-800">reportings mensuels</strong> de bilan de zone.
+            </p>
+          </div>
+
+          <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 self-start">
+            <button
+              type="button"
+              onClick={() => setSelectedType('ALL')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                selectedType === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Vue Séparée
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedType('PONCTUEL')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
+                selectedType === 'PONCTUEL' ? 'bg-purple-700 text-white shadow-2xs' : 'text-slate-600 hover:text-purple-900'
+              }`}
+            >
+              <Zap className="w-3 h-3" />
+              <span>Cas Ponctuels ({stats.casPonctuelsTotal})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedType('PERIODIQUE')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
+                selectedType === 'PERIODIQUE' ? 'bg-blue-700 text-white shadow-2xs' : 'text-slate-600 hover:text-blue-900'
+              }`}
+            >
+              <Calendar className="w-3 h-3" />
+              <span>Reportings Mensuels ({stats.reportingsMensuelsTotal})</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Flux 1: Cas Ponctuels */}
+          <div
+            onClick={() => toggleKpiFilter('CAS_PONCTUELS')}
+            className={`rounded-3xl p-5 border-2 transition-all cursor-pointer select-none space-y-4 ${
+              activeKpi === 'CAS_PONCTUELS'
+                ? 'bg-purple-950 text-white border-purple-500 shadow-xl'
+                : 'bg-gradient-to-br from-purple-50/90 via-white to-purple-50/40 border-purple-200 hover:border-purple-400 shadow-2xs'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  activeKpi === 'CAS_PONCTUELS' ? 'bg-purple-500/30 text-purple-200' : 'bg-purple-100 text-purple-700'
+                }`}>
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                    activeKpi === 'CAS_PONCTUELS' ? 'bg-purple-500/30 text-purple-200' : 'bg-purple-100 text-purple-800'
+                  }`}>
+                    Flux 1 • Demandes Ponctuelles
+                  </span>
+                  <h4 className={`text-base font-black font-['Outfit'] mt-1 ${
+                    activeKpi === 'CAS_PONCTUELS' ? 'text-white' : 'text-slate-900'
+                  }`}>
+                    Cas & Sollicitations Ponctuelles
+                  </h4>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className={`text-3xl font-black font-['Outfit'] ${
+                  activeKpi === 'CAS_PONCTUELS' ? 'text-white' : 'text-purple-950'
+                }`}>
+                  {stats.casPonctuelsTotal}
+                </span>
+                <p className={`text-[10px] font-bold uppercase ${
+                  activeKpi === 'CAS_PONCTUELS' ? 'text-purple-200' : 'text-purple-700'
+                }`}>
+                  cas remontés
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className={`p-2 rounded-xl border ${activeKpi === 'CAS_PONCTUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-purple-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'CAS_PONCTUELS' ? 'text-blue-200' : 'text-blue-700'}`}>Nouveaux</p>
+                <p className="text-base font-black">{stats.casPonctuelsNouveaux}</p>
+              </div>
+              <div className={`p-2 rounded-xl border ${activeKpi === 'CAS_PONCTUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-purple-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'CAS_PONCTUELS' ? 'text-amber-200' : 'text-amber-700'}`}>En cours</p>
+                <p className="text-base font-black">{stats.casPonctuelsEnCours}</p>
+              </div>
+              <div className={`p-2 rounded-xl border ${activeKpi === 'CAS_PONCTUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-purple-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'CAS_PONCTUELS' ? 'text-emerald-200' : 'text-emerald-700'}`}>Traités</p>
+                <p className="text-base font-black">{stats.casPonctuelsTraites}</p>
+              </div>
+              <div className={`p-2 rounded-xl border ${activeKpi === 'CAS_PONCTUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-purple-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'CAS_PONCTUELS' ? 'text-rose-200' : 'text-rose-700'}`}>Urgents</p>
+                <p className="text-base font-black">{stats.casPonctuelsUrgents}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <span className={activeKpi === 'CAS_PONCTUELS' ? 'text-purple-200' : 'text-slate-600'}>
+                Taux de résolution des cas : <strong>{stats.tauxTraitementCasPonctuels}%</strong>
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onFilterType) onFilterType('PONCTUEL');
+                  else setSelectedType('PONCTUEL');
+                }}
+                className={`font-bold flex items-center gap-1 cursor-pointer ${
+                  activeKpi === 'CAS_PONCTUELS' ? 'text-purple-200 hover:text-white' : 'text-purple-800 hover:underline'
+                }`}
+              >
+                <span>Gérer les cas</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Flux 2: Reportings Mensuels */}
+          <div
+            onClick={() => toggleKpiFilter('REPORTINGS_MENSUELS')}
+            className={`rounded-3xl p-5 border-2 transition-all cursor-pointer select-none space-y-4 ${
+              activeKpi === 'REPORTINGS_MENSUELS'
+                ? 'bg-blue-950 text-white border-blue-500 shadow-xl'
+                : 'bg-gradient-to-br from-blue-50/90 via-white to-emerald-50/50 border-blue-200 hover:border-blue-400 shadow-2xs'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                  activeKpi === 'REPORTINGS_MENSUELS' ? 'bg-blue-500/30 text-blue-200' : 'bg-blue-100 text-blue-700'
+                }`}>
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                    activeKpi === 'REPORTINGS_MENSUELS' ? 'bg-blue-500/30 text-blue-200' : 'bg-blue-100 text-blue-800'
+                  }`}>
+                    Flux 2 • Bilans Mensuels par Zone
+                  </span>
+                  <h4 className={`text-base font-black font-['Outfit'] mt-1 ${
+                    activeKpi === 'REPORTINGS_MENSUELS' ? 'text-white' : 'text-slate-900'
+                  }`}>
+                    Reportings Mensuels des Référents
+                  </h4>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className={`text-3xl font-black font-['Outfit'] ${
+                  activeKpi === 'REPORTINGS_MENSUELS' ? 'text-white' : 'text-blue-950'
+                }`}>
+                  {stats.reportingsMensuelsTotal}
+                </span>
+                <p className={`text-[10px] font-bold uppercase ${
+                  activeKpi === 'REPORTINGS_MENSUELS' ? 'text-blue-200' : 'text-blue-700'
+                }`}>
+                  bilans reçus
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-center">
+              <div className={`p-2 rounded-xl border ${activeKpi === 'REPORTINGS_MENSUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-blue-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'REPORTINGS_MENSUELS' ? 'text-blue-200' : 'text-blue-700'}`}>À lire</p>
+                <p className="text-base font-black">{stats.reportingsMensuelsNouveaux}</p>
+              </div>
+              <div className={`p-2 rounded-xl border ${activeKpi === 'REPORTINGS_MENSUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-blue-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'REPORTINGS_MENSUELS' ? 'text-amber-200' : 'text-amber-700'}`}>En revue</p>
+                <p className="text-base font-black">{stats.reportingsMensuelsEnRevue}</p>
+              </div>
+              <div className={`p-2 rounded-xl border ${activeKpi === 'REPORTINGS_MENSUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-blue-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'REPORTINGS_MENSUELS' ? 'text-emerald-200' : 'text-emerald-700'}`}>Validés</p>
+                <p className="text-base font-black">{stats.reportingsMensuelsValides}</p>
+              </div>
+              <div className={`p-2 rounded-xl border ${activeKpi === 'REPORTINGS_MENSUELS' ? 'bg-white/10 border-white/10' : 'bg-white border-blue-100'}`}>
+                <p className={`text-[10px] font-bold uppercase ${activeKpi === 'REPORTINGS_MENSUELS' ? 'text-emerald-200' : 'text-emerald-800'}`}>Zones ({effectiveBilanMonthLabel.split(' ')[0]})</p>
+                <p className="text-base font-black">{monthlyZoneBilan.submittedZonesCount}/{monthlyZoneBilan.totalZonesCount}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <span className={activeKpi === 'REPORTINGS_MENSUELS' ? 'text-blue-200' : 'text-slate-600'}>
+                Couverture des zones ({effectiveBilanMonthLabel}) : <strong>{monthlyZoneBilan.coveragePct}%</strong>
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onFilterType) onFilterType('PERIODIQUE');
+                  else setSelectedType('PERIODIQUE');
+                }}
+                className={`font-bold flex items-center gap-1 cursor-pointer ${
+                  activeKpi === 'REPORTINGS_MENSUELS' ? 'text-blue-200 hover:text-white' : 'text-blue-800 hover:underline'
+                }`}
+              >
+                <span>Voir les bilans</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Four Core KPIs + Taux de Traitement — Clickable & Interactive */}
       <div className="space-y-2">
         <div className="flex items-center justify-between px-1">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <span>Métriques Principales d'Activité</span>
+            <span>Métriques Principales d'Activité {selectedType === 'PONCTUEL' ? '(Cas Ponctuels)' : selectedType === 'PERIODIQUE' ? '(Reportings Mensuels)' : '(Globales)'}</span>
             <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold normal-case">
               💡 Cliquez sur une carte pour voir les dossiers associés
             </span>
@@ -605,7 +919,7 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
 
             <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100/30">
               <p className={`text-[11px] ${activeKpi === 'ALL_REMONTEES' ? 'text-slate-300' : 'text-slate-500'}`}>
-                Périodiques & ponctuels
+                {stats.casPonctuelsTotal} cas • {stats.reportingsMensuelsTotal} bilans
               </p>
               {activeKpi === 'ALL_REMONTEES' ? (
                 <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
@@ -619,45 +933,45 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
             </div>
           </div>
 
-          {/* KPI 2: Cas remontés */}
+          {/* KPI 2: Cas ponctuels remontés */}
           <div 
-            onClick={() => toggleKpiFilter('CAS_REMONTES')}
+            onClick={() => toggleKpiFilter('CAS_PONCTUELS')}
             className={`p-5 rounded-2xl border transition-all duration-200 cursor-pointer select-none group relative overflow-hidden ${
-              activeKpi === 'CAS_REMONTES'
-                ? 'bg-blue-900 text-white border-blue-900 ring-2 ring-blue-400 ring-offset-2 shadow-lg transform -translate-y-1'
-                : 'bg-white hover:bg-blue-50/40 border-blue-200 shadow-2xs hover:shadow-md hover:-translate-y-0.5'
+              activeKpi === 'CAS_PONCTUELS'
+                ? 'bg-purple-900 text-white border-purple-900 ring-2 ring-purple-400 ring-offset-2 shadow-lg transform -translate-y-1'
+                : 'bg-white hover:bg-purple-50/40 border-purple-200 shadow-2xs hover:shadow-md hover:-translate-y-0.5'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${activeKpi === 'CAS_REMONTES' ? 'text-blue-200' : 'text-blue-700'}`}>
-                Cas remontés
+              <span className={`text-[11px] font-bold uppercase tracking-wider ${activeKpi === 'CAS_PONCTUELS' ? 'text-purple-200' : 'text-purple-700'}`}>
+                Cas ponctuels
               </span>
               <div className={`w-7 h-7 rounded-xl flex items-center justify-center transition-all ${
-                activeKpi === 'CAS_REMONTES' ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700 group-hover:bg-blue-100'
+                activeKpi === 'CAS_PONCTUELS' ? 'bg-white/20 text-white' : 'bg-purple-50 text-purple-700 group-hover:bg-purple-100'
               }`}>
-                <AlertTriangle className="w-4 h-4" />
+                <Zap className="w-4 h-4" />
               </div>
             </div>
 
             <div className="flex items-baseline gap-2 mt-1">
-              <span className={`text-3xl font-black font-['Outfit'] ${activeKpi === 'CAS_REMONTES' ? 'text-white' : 'text-blue-900'}`}>
-                {stats.casRemontees}
+              <span className={`text-3xl font-black font-['Outfit'] ${activeKpi === 'CAS_PONCTUELS' ? 'text-white' : 'text-purple-950'}`}>
+                {stats.casPonctuelsTotal}
               </span>
-              <span className={`text-xs font-medium ${activeKpi === 'CAS_REMONTES' ? 'text-blue-200' : 'text-blue-700'}`}>
-                dossiers
+              <span className={`text-xs font-medium ${activeKpi === 'CAS_PONCTUELS' ? 'text-purple-200' : 'text-purple-700'}`}>
+                demandes
               </span>
             </div>
 
-            <div className="flex items-center justify-between mt-2 pt-2 border-t border-blue-100/30">
-              <p className={`text-[11px] ${activeKpi === 'CAS_REMONTES' ? 'text-blue-200' : 'text-blue-600'}`}>
-                Suivi Bureau requis
+            <div className="flex items-center justify-between mt-2 pt-2 border-t border-purple-100/30">
+              <p className={`text-[11px] ${activeKpi === 'CAS_PONCTUELS' ? 'text-purple-200' : 'text-purple-600'}`}>
+                Demandes ponctuelles
               </p>
-              {activeKpi === 'CAS_REMONTES' ? (
-                <span className="text-[10px] font-bold text-blue-300 flex items-center gap-1">
+              {activeKpi === 'CAS_PONCTUELS' ? (
+                <span className="text-[10px] font-bold text-purple-300 flex items-center gap-1">
                   <Check className="w-3 h-3" /> Actif
                 </span>
               ) : (
-                <span className="text-[10px] text-blue-400 group-hover:text-blue-700 font-bold transition-all flex items-center gap-0.5">
+                <span className="text-[10px] text-purple-400 group-hover:text-purple-700 font-bold transition-all flex items-center gap-0.5">
                   Afficher <ChevronRight className="w-3 h-3" />
                 </span>
               )}
@@ -859,23 +1173,23 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
             </p>
           </div>
 
-          {/* Ind 3: Régularité globale */}
+          {/* Ind 3: Reportings mensuels */}
           <div 
-            onClick={() => toggleKpiFilter('REGULARITE')}
+            onClick={() => toggleKpiFilter('REPORTINGS_MENSUELS')}
             className={`p-3.5 rounded-2xl border transition-all duration-200 cursor-pointer select-none group ${
-              activeKpi === 'REGULARITE'
+              activeKpi === 'REPORTINGS_MENSUELS' || activeKpi === 'REGULARITE'
                 ? 'bg-emerald-900 text-white border-emerald-900 ring-2 ring-emerald-400 shadow-md transform -translate-y-0.5'
                 : 'bg-white hover:bg-emerald-50/40 border-slate-200 shadow-2xs hover:shadow-sm'
             }`}
           >
-            <p className={`text-[10px] font-bold uppercase ${activeKpi === 'REGULARITE' ? 'text-emerald-200' : 'text-slate-400'}`}>
-              Régularité globale
+            <p className={`text-[10px] font-bold uppercase ${activeKpi === 'REPORTINGS_MENSUELS' || activeKpi === 'REGULARITE' ? 'text-emerald-200' : 'text-slate-400'}`}>
+              Reportings mensuels
             </p>
-            <p className={`text-xl font-black font-['Outfit'] mt-1 ${activeKpi === 'REGULARITE' ? 'text-emerald-300' : 'text-emerald-700'}`}>
-              {stats.tauxRegularite} %
+            <p className={`text-xl font-black font-['Outfit'] mt-1 ${activeKpi === 'REPORTINGS_MENSUELS' || activeKpi === 'REGULARITE' ? 'text-emerald-300' : 'text-emerald-700'}`}>
+              {stats.reportingsMensuelsTotal} ({monthlyZoneBilan.coveragePct}%)
             </p>
-            <p className={`text-[10px] ${activeKpi === 'REGULARITE' ? 'text-emerald-200' : 'text-slate-500'}`}>
-              Transmissions régulières
+            <p className={`text-[10px] ${activeKpi === 'REPORTINGS_MENSUELS' || activeKpi === 'REGULARITE' ? 'text-emerald-200' : 'text-slate-500'}`}>
+              Bilans reçus • Couverture {effectiveBilanMonthLabel.split(' ')[0]}
             </p>
           </div>
 
@@ -1222,16 +1536,155 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
 
       </div>
 
-      {/* 6. Tableau Comparatif par Zone (Section 15) — Synchronisé avec les Membres de l'application */}
+      {/* 5B. BILAN MENSUEL PAR ZONE (Pour un mois donné : ce qui a été fait dans chaque zone) */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border-2 border-blue-200/80 shadow-sm space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="bg-blue-100 text-blue-900 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                Bilan Mensuel d'Antenne
+              </span>
+              <span className="bg-emerald-100 text-emerald-900 text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                {monthlyZoneBilan.submittedZonesCount} / {monthlyZoneBilan.totalZonesCount} zones couvertes ({monthlyZoneBilan.coveragePct}%)
+              </span>
+            </div>
+            <h3 className="text-lg font-black text-slate-900 font-['Outfit'] flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-blue-700" />
+              <span>Bilan de ce qui a été fait par Zone — {effectiveBilanMonthLabel}</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              Suivi dédié des <strong>reportings mensuels</strong> obligatoires de chaque référent pour un mois donné (séparé des {monthlyZoneBilan.totalPonctuelsMonth} cas ponctuel(s) du mois).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                Mois du bilan
+              </label>
+              <select
+                value={effectiveBilanMonth}
+                onChange={(e) => {
+                  setBilanMonth(e.target.value);
+                  if (selectedMonth !== 'ALL') setSelectedMonth(e.target.value);
+                }}
+                className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              >
+                {availableMonths.map((m) => (
+                  <option key={m.key} value={m.key}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Coverage progress bar */}
+        <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-slate-700">
+              Couverture des bilans mensuels pour {effectiveBilanMonthLabel}
+            </span>
+            <span className="font-black text-blue-900">
+              {monthlyZoneBilan.submittedZonesCount} / {monthlyZoneBilan.totalZonesCount} zones ({monthlyZoneBilan.coveragePct}%)
+            </span>
+          </div>
+          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 rounded-full transition-all duration-500"
+              style={{ width: `${Math.max(4, monthlyZoneBilan.coveragePct)}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Zones Bilan Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {monthlyZoneBilan.rows.map(({ zone, referentName, latestMensuel, ponctuelsCount, ponctuelsTraites, hasSubmittedMensuel, isValidated }) => (
+            <div
+              key={zone.id}
+              onClick={() => latestMensuel && onOpenReportDetail && onOpenReportDetail(latestMensuel)}
+              className={`rounded-2xl p-4 border transition-all space-y-2.5 ${
+                hasSubmittedMensuel
+                  ? 'bg-white border-blue-200 hover:border-emerald-400 hover:shadow-md cursor-pointer'
+                  : 'bg-slate-50/80 border-dashed border-slate-300 opacity-90'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{zone.name}</span>
+                    </h4>
+                    {isValidated ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        ✓ Bilan validé
+                      </span>
+                    ) : hasSubmittedMensuel ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-900 border border-blue-200">
+                        📋 Bilan reçu (À valider)
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                        ⏳ En attente du bilan
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Référent : <strong className="text-slate-800">{referentName}</strong>
+                  </p>
+                </div>
+
+                {ponctuelsCount > 0 && (
+                  <span className="text-[10px] font-bold bg-purple-50 text-purple-900 border border-purple-200 px-2 py-1 rounded-lg shrink-0">
+                    ⚡ {ponctuelsCount} cas ponctuel{ponctuelsCount > 1 ? 's' : ''} ({ponctuelsTraites} clos)
+                  </span>
+                )}
+              </div>
+
+              {latestMensuel ? (
+                <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-3 space-y-1.5 text-xs">
+                  {latestMensuel.sujet && (
+                    <p className="font-bold text-slate-900">{latestMensuel.sujet}</p>
+                  )}
+                  {latestMensuel.activitesLocales && (
+                    <p className="text-slate-700 line-clamp-2">
+                      <strong className="text-blue-900">Activités réalisées :</strong> {latestMensuel.activitesLocales}
+                    </p>
+                  )}
+                  {latestMensuel.nouveauxContactes && (
+                    <p className="text-slate-600 text-[11px]">
+                      <strong className="text-emerald-800">Nouveaux contacts :</strong> {latestMensuel.nouveauxContactes}
+                    </p>
+                  )}
+                  <div className="flex items-center justify-between pt-1 border-t border-blue-100 text-[11px]">
+                    <span className="text-slate-400">
+                      Transmis le {new Date(latestMensuel.createdAt).toLocaleDateString('fr-FR')}
+                    </span>
+                    <span className="font-bold text-blue-800 flex items-center gap-1">
+                      <Eye className="w-3 h-3" /> Ouvrir le bilan complet
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic bg-white/80 rounded-xl p-2.5 border border-slate-200/60">
+                  Aucun reporting mensuel transmis pour {effectiveBilanMonthLabel} dans cette zone.
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 6. Tableau Comparatif par Zone — Séparation Cas Ponctuels vs Reportings Mensuels */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <MapPin className="w-4 h-4 text-emerald-600" />
-              <span>Activité par Zone & Comparatif Régional</span>
+              <span>Activité par Zone — Cas Ponctuels vs Reportings Mensuels</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Vue synthétique permettant d'identifier les zones nécessitant une attention ou un accompagnement particulier.
+              Vue synthétique distinguant les demandes ponctuelles traitées et les reportings mensuels reçus par antenne.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1247,19 +1700,17 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
               <tr className="bg-slate-50 text-slate-600 border-b border-slate-200">
                 <th className="py-3 px-4 font-bold uppercase tracking-wider">Zone</th>
                 <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">Membres</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">Remontées</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-emerald-700">Cas traités</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-amber-700">Cas en cours</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-blue-700">Nouveaux</th>
+                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-purple-800">Cas Ponctuels (Traités/Total)</th>
+                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-blue-800">Reportings Mensuels</th>
+                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-amber-700">En cours</th>
                 <th className="py-3 px-3 font-bold uppercase tracking-wider text-center text-red-600">Urgences</th>
-                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">Taux Traitement</th>
+                <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">Taux Résol. Cas</th>
                 <th className="py-3 px-3 font-bold uppercase tracking-wider text-right">Délai Moyen</th>
                 <th className="py-3 px-3 font-bold uppercase tracking-wider text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {stats.zoneActivitySummary.map((z) => {
-                // Count real members in this zone from app's members list
                 const zoneMembersCount = members.filter(
                   (m) => m.zone?.toLowerCase() === z.zone.toLowerCase() || m.region?.toLowerCase() === z.zone.toLowerCase()
                 ).length;
@@ -1280,10 +1731,17 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
                         {zoneMembersCount > 0 ? zoneMembersCount : '—'}
                       </span>
                     </td>
-                    <td className="py-3 px-3 font-bold text-center text-slate-900">{z.total}</td>
-                    <td className="py-3 px-3 font-bold text-center text-emerald-700 bg-emerald-50/40 rounded-lg">{z.traites}</td>
+                    <td className="py-3 px-3 text-center">
+                      <span className="inline-flex items-center gap-1 bg-purple-50 text-purple-900 border border-purple-200 text-[11px] font-bold px-2.5 py-0.5 rounded-lg">
+                        ⚡ {z.ponctuelsTraites} / {z.ponctuelsTotal}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-center">
+                      <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-900 border border-blue-200 text-[11px] font-bold px-2.5 py-0.5 rounded-lg">
+                        📅 {z.mensuelsTotal} ({z.mensuelsValides} validé{z.mensuelsValides > 1 ? 's' : ''})
+                      </span>
+                    </td>
                     <td className="py-3 px-3 font-bold text-center text-amber-800">{z.enCours}</td>
-                    <td className="py-3 px-3 font-bold text-center text-blue-700">{z.nouveaux}</td>
                     <td className="py-3 px-3 font-bold text-center">
                       {z.urgences > 0 ? (
                         <span className="bg-red-100 text-red-800 text-[11px] font-black px-2 py-0.5 rounded-full">
@@ -1301,7 +1759,7 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right font-semibold text-slate-600">
-                      {z.delaiMoyen} j
+                      {z.delaiMoyen > 0 ? `${z.delaiMoyen} j` : '—'}
                     </td>
                     <td className="py-3 px-3 text-center">
                       <button
@@ -1309,7 +1767,7 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
                           e.stopPropagation();
                           if (onFilterZone) onFilterZone(z.zone);
                         }}
-                        className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded-lg transition-all"
+                        className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 px-2 py-1 rounded-lg transition-all cursor-pointer"
                       >
                         Filtrer
                       </button>
@@ -1322,7 +1780,7 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
         </div>
       </div>
 
-      {/* 7. Activité des Référents / Référents les plus actifs (Section 16) */}
+      {/* 7. Activité des Référents / Référents les plus actifs */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
@@ -1331,7 +1789,7 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
               <span>Activité des Référents & Suivi Terrain</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Suivi objectif des transmissions de reportings et de l'état des cas attribués (terminologie bienveillante : « Référents les plus actifs »).
+              Détail séparé des cas ponctuels signalés et des bilans mensuels transmis par chaque référent.
             </p>
           </div>
           <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-xl">
@@ -1372,7 +1830,15 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
               </div>
 
               {/* Stats breakdown pills */}
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+              <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
+                <div className="bg-purple-50 p-1.5 rounded-lg border border-purple-200">
+                  <p className="text-[9px] uppercase font-bold text-purple-700">Ponctuels</p>
+                  <p className="font-bold text-purple-950">{ref.ponctuelsCount}</p>
+                </div>
+                <div className="bg-blue-50 p-1.5 rounded-lg border border-blue-200">
+                  <p className="text-[9px] uppercase font-bold text-blue-700">Mensuels</p>
+                  <p className="font-bold text-blue-950">{ref.mensuelsCount}</p>
+                </div>
                 <div className="bg-white p-1.5 rounded-lg border border-slate-200">
                   <p className="text-[9px] uppercase font-bold text-emerald-700">Traités</p>
                   <p className="font-bold text-slate-800">{ref.traites}</p>
@@ -1380,10 +1846,6 @@ export const PilotageDashboardView: React.FC<PilotageDashboardViewProps> = ({
                 <div className="bg-white p-1.5 rounded-lg border border-slate-200">
                   <p className="text-[9px] uppercase font-bold text-amber-700">En cours</p>
                   <p className="font-bold text-slate-800">{ref.enCours}</p>
-                </div>
-                <div className="bg-white p-1.5 rounded-lg border border-slate-200">
-                  <p className="text-[9px] uppercase font-bold text-slate-500">Régularité</p>
-                  <p className="font-bold text-emerald-700">{ref.regularite}%</p>
                 </div>
               </div>
 

@@ -1360,19 +1360,19 @@ export default function App() {
       }
 
       // Dropdown Filters
-      if (filters.ville && m.ville.toLowerCase() !== filters.ville.toLowerCase()) {
+      if (filters.ville && (m.ville || '').toLowerCase() !== filters.ville.toLowerCase()) {
         return false;
       }
-      if (filters.departement && m.departement.toLowerCase() !== filters.departement.toLowerCase()) {
+      if (filters.departement && (m.departement || '').toLowerCase() !== filters.departement.toLowerCase()) {
         return false;
       }
-      if (filters.region && m.region.toLowerCase() !== filters.region.toLowerCase()) {
+      if (filters.region && (m.region || '').toLowerCase() !== filters.region.toLowerCase()) {
         return false;
       }
-      if (filters.organisation && m.organisation.toLowerCase() !== filters.organisation.toLowerCase()) {
+      if (filters.organisation && (m.organisation || '').toLowerCase() !== filters.organisation.toLowerCase()) {
         return false;
       }
-      if (filters.fonction && m.fonction.toLowerCase() !== filters.fonction.toLowerCase()) {
+      if (filters.fonction && (m.fonction || '').toLowerCase() !== filters.fonction.toLowerCase()) {
         return false;
       }
 
@@ -1401,16 +1401,16 @@ export default function App() {
     // Sorting Logic
     return filtered.sort((a, b) => {
       if (filters.sortBy === 'nom_asc') {
-        return a.nom.localeCompare(b.nom, 'fr');
+        return (a.nom || '').localeCompare(b.nom || '', 'fr');
       }
       if (filters.sortBy === 'nom_desc') {
-        return b.nom.localeCompare(a.nom, 'fr');
+        return (b.nom || '').localeCompare(a.nom || '', 'fr');
       }
       if (filters.sortBy === 'ville_asc') {
-        return a.ville.localeCompare(b.ville, 'fr');
+        return (a.ville || '').localeCompare(b.ville || '', 'fr');
       }
       if (filters.sortBy === 'organisation_asc') {
-        return a.organisation.localeCompare(b.organisation, 'fr');
+        return (a.organisation || '').localeCompare(b.organisation || '', 'fr');
       }
       return 0;
     });

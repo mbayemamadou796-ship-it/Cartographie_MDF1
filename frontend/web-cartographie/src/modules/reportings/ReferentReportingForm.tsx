@@ -254,13 +254,13 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 Quel type de remontée souhaitez-vous transmettre ?
               </h2>
               <p className="text-xs text-slate-300">
-                Choisissez entre un point régulier d'activité ou un problème ponctuel nécessitant l'intervention rapide du Bureau.
+                Choisissez entre votre bilan mensuel de zone ou une demande ponctuelle concernant un cas particulier.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
               
-              {/* Option 1: Reporting Périodique */}
+              {/* Option 1: Reporting Mensuel */}
               <button
                 type="button"
                 onClick={() => {
@@ -280,7 +280,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs sm:text-sm font-bold">1. Reporting Périodique</p>
+                    <p className="text-xs sm:text-sm font-bold">1. Reporting Mensuel</p>
                     {reportingType === 'PERIODIQUE' && (
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     )}
@@ -288,12 +288,12 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                   <p className={`text-[11px] leading-relaxed ${
                     reportingType === 'PERIODIQUE' ? 'text-slate-600 font-medium' : 'text-slate-300'
                   }`}>
-                    Point régulier de zone : nouveaux membres, activités menées, vie de la zone et dynamique locale.
+                    Bilan mensuel de votre zone : ce qui a été fait durant le mois (nouveaux contacts, activités locales, vie de la zone).
                   </p>
                 </div>
               </button>
 
-              {/* Option 2: Remontée Ponctuelle */}
+              {/* Option 2: Demande / Cas Ponctuel */}
               <button
                 type="button"
                 onClick={() => {
@@ -317,7 +317,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs sm:text-sm font-bold">2. Remontée Ponctuelle</p>
+                    <p className="text-xs sm:text-sm font-bold">2. Cas / Demande Ponctuelle</p>
                     {reportingType === 'PONCTUEL' && (
                       <CheckCircle2 className="w-4 h-4 text-purple-600" />
                     )}
@@ -325,7 +325,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                   <p className={`text-[11px] leading-relaxed ${
                     reportingType === 'PONCTUEL' ? 'text-slate-600 font-medium' : 'text-slate-300'
                   }`}>
-                    Problème particulier ou urgent : besoin d'intervention directe du Bureau, pièces jointes, arbitrage.
+                    Problème particulier ou demande ciblée : besoin d'intervention du Bureau, pièces jointes, arbitrage.
                   </p>
                 </div>
               </button>
@@ -341,7 +341,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
               </div>
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 font-['Outfit']">
-                  MDF — {reportingType === 'PONCTUEL' ? 'Signalement Ponctuel & Demande d\'Intervention' : 'Reporting Périodique des Référents'}
+                  MDF — {reportingType === 'PONCTUEL' ? 'Cas Ponctuel & Demande d\'Intervention' : 'Reporting Mensuel des Référents'}
                 </h1>
                 <p className="text-xs text-slate-500 font-medium">
                   Liaison directe et suivi en temps réel avec le Bureau national MDF
@@ -362,7 +362,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 {/* Texte explicatif rappelant avec bienveillance l'objectif du reporting */}
                 <div className="bg-slate-50 p-4 rounded-2xl border border-emerald-100/80 space-y-2">
                   <p className="text-slate-700 font-medium text-xs sm:text-sm leading-relaxed">
-                    Ce petit reporting permet au bureau de rester proche de ce qui se vit sur le terrain, de t'épauler plus vite quand tu as besoin d'un coup de main, et de garder une vision d'ensemble au travail que vous abattez tous. (5 minutes pour épauler la zone et garder une vision d'ensemble).
+                    Ce bilan mensuel permet au Bureau de disposer d'une vue claire sur tout ce qui a été réalisé dans ta zone au cours du mois écoulé, d'identifier les réussites comme les besoins d'appui, et de garder une vision d'ensemble sur la vie de la communauté.
                   </p>
                 </div>
 
@@ -388,7 +388,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
 
                 <div className="bg-slate-50 p-4 rounded-2xl border border-purple-100/80 space-y-2">
                   <p className="text-slate-700 font-medium text-xs sm:text-sm leading-relaxed">
-                    Tu rencontres un cas particulier, un blocage ou un besoin urgent d'appui ? Ce formulaire permet d'alerter directement le Bureau national sans attendre le reporting périodique.
+                    Tu rencontres un cas particulier, un blocage ou une demande ponctuelle nécessitant un appui rapide ? Ce formulaire permet d'alerter directement le Bureau national sans attendre le reporting mensuel.
                   </p>
                 </div>
 
@@ -422,7 +422,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                   بارك الله فيك وجزاك الله خيرا
                 </p>
                 <h3 className="text-lg sm:text-xl font-bold text-slate-900 font-['Outfit']">
-                  Votre {reportingType === 'PONCTUEL' ? 'remontée ponctuelle' : 'reporting périodique'} a bien été transmis au Bureau MDF.
+                  Votre {reportingType === 'PONCTUEL' ? 'demande ponctuelle' : 'reporting mensuel'} a bien été transmis au Bureau MDF.
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-lg mx-auto">
                   Le dossier est enregistré avec le statut <strong>"Nouveau"</strong>. Vous recevrez une réponse et le suivi de l'avancement dans votre onglet historique.
@@ -541,7 +541,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 {/* Date */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700">
-                    {reportingType === 'PONCTUEL' ? 'Date du signalement' : 'Semaine du (Lundi)'} <span className="text-red-500">*</span>
+                    {reportingType === 'PONCTUEL' ? 'Date de la demande / signalement' : 'Mois / Date de référence du bilan'} <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -657,22 +657,22 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                   <Activity className="w-4 h-4 text-emerald-600" />
                   <span>
-                    {reportingType === 'PONCTUEL' ? '2. Description du Problème & Besoin' : '2. Vie de la Zone & Nouveaux Contacts'}
+                    {reportingType === 'PONCTUEL' ? '2. Description du Problème & Besoin' : '2. Bilan du Mois dans la Zone & Nouveaux Contacts'}
                   </span>
                 </h3>
               </div>
 
-              {/* For Périodique: Nouveaux contacts */}
+              {/* For Mensuel: Nouveaux contacts */}
               {reportingType === 'PERIODIQUE' && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700">
-                    Nombre de nouveaux contactés cette semaine <span className="text-xs font-normal text-slate-500">(optionnel)</span>
+                    Nouveaux contacts / membres accueillis ce mois-ci <span className="text-xs font-normal text-slate-500">(optionnel)</span>
                   </label>
                   <input
                     type="text"
                     value={nouveauxContactes}
                     onChange={(e) => setNouveauxContactes(e.target.value)}
-                    placeholder="Ex: 3 nouveaux arrivants, ou 5 prises de contact"
+                    placeholder="Ex: 5 nouveaux arrivants accueillis, 3 prises de contact"
                     className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-medium focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200/50 outline-none transition-all"
                   />
                 </div>
@@ -683,7 +683,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 <label className="block text-xs font-bold text-slate-700">
                   {reportingType === 'PONCTUEL'
                     ? 'Description détaillée du problème rencontré'
-                    : 'Situations prioritaires / Cas particuliers'}{' '}
+                    : 'Points d\'attention / Situations notables du mois'}{' '}
                   <span className={reportingType === 'PONCTUEL' ? 'text-red-500' : 'text-slate-500 font-normal'}>
                     {reportingType === 'PONCTUEL' ? '*' : '(optionnel)'}
                   </span>
@@ -691,7 +691,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                 <p className="text-[11px] text-slate-500">
                   {reportingType === 'PONCTUEL'
                     ? "Expliquez la situation avec précision : personnes concernées, démarches déjà tentées, urgence."
-                    : "Étudiants en difficulté, démarches administratives, recherche urgente de logement ou d'emploi."}
+                    : "Synthèse des difficultés observées dans la zone (logement, démarches administratives, insertion...)."}
                 </p>
                 <textarea
                   rows={4}
@@ -701,26 +701,26 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                   placeholder={
                     reportingType === 'PONCTUEL'
                       ? "Ex: Un membre nouvellement arrivé à Brest n'a pas de solution d'hébergement pour la rentrée..."
-                      : "Décris brièvement les situations nécessitant une attention..."
+                      : "Décris brièvement les situations importantes suivies ce mois-ci..."
                   }
                   className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs text-slate-900 font-medium focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200/50 outline-none transition-all resize-none"
                 />
               </div>
 
-              {/* Activités locales menées (uniquement en périodique) */}
+              {/* Activités locales menées (uniquement en mensuel) */}
               {reportingType === 'PERIODIQUE' && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700">
-                    Activités locales menées cette semaine <span className="text-xs font-normal text-slate-500">(optionnel)</span>
+                    Bilan des actions et activités réalisées ce mois-ci dans la zone <span className="text-xs font-normal text-slate-500">(optionnel)</span>
                   </label>
                   <p className="text-[11px] text-slate-500">
-                    Réunions de zone, visites fraternelles, recensement, entraide ou projets locaux.
+                    Réunions de zone, visites fraternelles, recensement, entraide, événements ou projets locaux menés durant le mois.
                   </p>
                   <textarea
                     rows={3}
                     value={activitesLocales}
                     onChange={(e) => setActivitesLocales(e.target.value)}
-                    placeholder="Ex: Réunion de coordination tenue le samedi, visite d'un nouveau membre..."
+                    placeholder="Ex: Rencontre mensuelle de zone, accueil de 4 nouveaux arrivants, suivi des démarches..."
                     className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs text-slate-900 font-medium focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200/50 outline-none transition-all resize-none"
                   />
                 </div>
@@ -937,7 +937,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
               >
                 <Send className="w-4 h-4" />
                 <span>
-                  {reportingType === 'PONCTUEL' ? 'Transmettre la remontée ponctuelle' : 'Transmettre mon reporting'}
+                  {reportingType === 'PONCTUEL' ? 'Transmettre la demande ponctuelle' : 'Transmettre mon bilan mensuel'}
                 </span>
               </button>
             </div>

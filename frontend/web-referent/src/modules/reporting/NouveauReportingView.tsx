@@ -44,7 +44,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
       email: currentUser?.email || 'referent@mbokdefrance.fr',
       zone: currentZone,
       type: reportType,
-      sujet: sujet || (reportType === 'PONCTUEL' ? 'Signalement Ponctuel' : `Rapport Hebdomadaire - Semaine du ${semaineLundi}`),
+      sujet: sujet || (reportType === 'PONCTUEL' ? 'Demande / Cas Ponctuel' : `Bilan Mensuel - ${semaineLundi}`),
       priority,
       semaineLundi,
       nouveauxContactes,
@@ -60,7 +60,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
           date: new Date().toISOString(),
           authorName: currentUser?.nom || 'Référent Zone',
           authorRole: `Référent ${currentZone}`,
-          action: `Création du ${reportType === 'PONCTUEL' ? 'cas ponctuel' : 'reporting périodique'}`,
+          action: `Création du ${reportType === 'PONCTUEL' ? 'cas ponctuel' : 'reporting mensuel'}`,
           details: sujet || 'Transmission initiale'
         }
       ]
@@ -98,11 +98,11 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
           >
             <div>
               <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md mb-2">
-                <Calendar className="w-3 h-3" /> Périodique
+                <Calendar className="w-3 h-3" /> Reporting Mensuel
               </span>
-              <h3 className="text-sm font-bold text-slate-900">Rapport d'activité régulier</h3>
+              <h3 className="text-sm font-bold text-slate-900">Bilan mensuel de la zone</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Bilan de la semaine : nouveaux arrivants contactés, initiatives locales et synthèses régulières.
+                Bilan du mois dans la zone : nouveaux arrivants contactés, initiatives locales et actions menées.
               </p>
             </div>
           </button>
@@ -122,11 +122,11 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
           >
             <div>
               <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-purple-800 bg-purple-100 px-2 py-0.5 rounded-md mb-2">
-                <AlertTriangle className="w-3 h-3" /> Cas Ponctuel & Urgence
+                <AlertTriangle className="w-3 h-3" /> Cas Ponctuel & Demande
               </span>
-              <h3 className="text-sm font-bold text-slate-900">Signalement ciblé ou cas critique</h3>
+              <h3 className="text-sm font-bold text-slate-900">Demande ponctuelle ou cas ciblé</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Demande d'appui expresse du Bureau : membre en difficulté, alerte administrative ou événement exceptionnel.
+                Demande d'appui expresse du Bureau : membre en difficulté, alerte administrative ou situation particulière.
               </p>
             </div>
           </button>
@@ -142,7 +142,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
             <input
               type="text"
               required
-              placeholder={reportType === 'PONCTUEL' ? 'Ex: Situation critique logement membre à Lyon' : 'Ex: Bilan d’activité de début de mois - Antenne Nord'}
+              placeholder={reportType === 'PONCTUEL' ? 'Ex: Situation critique logement membre à Lyon' : 'Ex: Bilan mensuel d’activité - Antenne Nord'}
               value={sujet}
               onChange={(e) => setSujet(e.target.value)}
               className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white transition font-semibold text-slate-800"
@@ -152,7 +152,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Date de référence / Semaine
+                {reportType === 'PONCTUEL' ? 'Date de la demande' : 'Mois / Date de référence du bilan'}
               </label>
               <input
                 type="date"

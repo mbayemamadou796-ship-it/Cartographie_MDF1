@@ -62,6 +62,11 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
   const [collapsedZones, setCollapsedZones] = useState<Record<string, boolean>>({});
   const [adminPreviewAttachment, setAdminPreviewAttachment] = useState<ReportAttachment | null>(null);
 
+  // Workflow / Pipeline specific state
+  const [workflowTypeView, setWorkflowTypeView] = useState<'ALL_SPLIT' | ReportingType>('ALL_SPLIT');
+  const [workflowZone, setWorkflowZone] = useState<string>('ALL');
+  const [workflowMonth, setWorkflowMonth] = useState<string>('ALL');
+
   // Helper to extract formatted month label from date string
   const getMonthKeyAndLabel = (dateStr?: string) => {
     if (!dateStr) return { key: 'NON_DATE', label: 'Dossier sans date' };
@@ -296,7 +301,7 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
               {report.semaineLundi && (
                 <span className="text-xs font-medium text-slate-500 flex items-center gap-1">
                   <Calendar className="w-3 h-3 text-slate-400" />
-                  <span>Semaine du {report.semaineLundi}</span>
+                  <span>{isPonctuel ? `Date : ${report.semaineLundi}` : `Période : ${getMonthKeyAndLabel(report.semaineLundi).label}`}</span>
                 </span>
               )}
             </div>
@@ -304,7 +309,7 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
             {/* Sujet & Content */}
             <div>
               <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
-                {report.sujet || (isPonctuel ? 'Signalement ponctuel' : `Compte-rendu d'activité hebdomadaire`)}
+                {report.sujet || (isPonctuel ? 'Demande / Cas ponctuel' : `Reporting mensuel d'activité`)}
               </h3>
               
               {report.situationsPrioritaires && (
@@ -577,9 +582,9 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
                   onChange={(e) => setTypeFilter(e.target.value as any)}
                   className="py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:border-emerald-600"
                 >
-                  <option value="ALL">Tous types</option>
-                  <option value="PERIODIQUE">Périodique</option>
-                  <option value="PONCTUEL">Cas ponctuel</option>
+                  <option value="ALL">Tous types (Ponctuels + Mensuels)</option>
+                  <option value="PONCTUEL">Cas ponctuel (Demandes)</option>
+                  <option value="PERIODIQUE">Reporting mensuel (Zones)</option>
                 </select>
 
                 {/* View Mode Toggle: Dossiers par Mois (Default) / Par Zone / Liste plate */}
@@ -668,6 +673,8 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
                 const monthNeedBureauCount = monthGroup.reports.filter(r => r.besoinRetourBureau && r.status !== 'TRAITE').length;
                 const monthNewCount = monthGroup.reports.filter(r => r.status === 'NOUVEAU').length;
                 const monthTraiteCount = monthGroup.reports.filter(r => r.status === 'TRAITE').length;
+                const monthPonctuelsCount = monthGroup.reports.filter(r => r.type === 'PONCTUEL').length;
+                const monthMensuelsCount = monthGroup.reports.filter(r => (r.type || 'PERIODIQUE') === 'PERIODIQUE').length;
                 const resolutionRate = monthGroup.reports.length > 0 
                   ? Math.round((monthTraiteCount / monthGroup.reports.length) * 100) 
                   : 0;
@@ -695,8 +702,11 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
                             <h3 className="text-base font-extrabold text-slate-900">
                               Dossier Mensuel — {monthGroup.label}
                             </h3>
-                            <span className="px-2.5 py-0.5 bg-amber-100 text-amber-900 font-extrabold text-xs rounded-full border border-amber-200">
-                              {monthGroup.reports.length} remontée{monthGroup.reports.length > 1 ? 's' : ''}
+                            <span className="px-2.5 py-0.5 bg-purple-100 text-purple-900 font-extrabold text-xs rounded-full border border-purple-200">
+                              {monthPonctuelsCount} cas ponctuel{monthPonctuelsCount > 1 ? 's' : ''}
+                            </span>
+                            <span className="px-2.5 py-0.5 bg-blue-100 text-blue-900 font-extrabold text-xs rounded-full border border-blue-200">
+                              {monthMensuelsCount} reporting{monthMensuelsCount > 1 ? 's' : ''} mensuel{monthMensuelsCount > 1 ? 's' : ''}
                             </span>
                           </div>
 
@@ -811,150 +821,464 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* SUBTAB 3: SUIVI DES CAS (PIPELINE KANBAN) */}
+      {/* SUBTAB 3: SUIVI & WORKFLOWS SÉPARÉS (CAS PONCTUELS vs REPORTINGS MENSUELS) */}
       {/* ========================================================================= */}
-      {subTab === 'PIPELINE' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-black text-slate-900">Pipeline de Traitement & Workflows</h2>
-              <p className="text-xs text-slate-500">Visualisez les statuts de chaque dossier et changez leur état d'un clic</p>
+      {subTab === 'PIPELINE' && (() => {
+        const scopedWorkflowReports = reports.filter((r) => {
+          if (workflowZone !== 'ALL' && r.zone?.toLowerCase() !== workflowZone.toLowerCase()) {
+            return false;
+          }
+          if (workflowMonth !== 'ALL') {
+            const { key } = getMonthKeyAndLabel(r.semaineLundi || r.createdAt);
+            if (key !== workflowMonth) return false;
+          }
+          return true;
+        });
+
+        const ponctuelReports = scopedWorkflowReports.filter((r) => r.type === 'PONCTUEL');
+        const mensuelReports = scopedWorkflowReports.filter((r) => (r.type || 'PERIODIQUE') === 'PERIODIQUE');
+
+        const targetCoverageMonthKey =
+          workflowMonth !== 'ALL'
+            ? workflowMonth
+            : availableMonths[0]?.key || `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+        const targetCoverageMonthLabel =
+          availableMonths.find((m) => m.key === targetCoverageMonthKey)?.label || targetCoverageMonthKey;
+
+        const monthlyZoneCoverage = customZones.map((zone) => {
+          const zoneMensuels = reports.filter((r) => {
+            if ((r.type || 'PERIODIQUE') !== 'PERIODIQUE') return false;
+            if (r.zone?.toLowerCase() !== zone.name.toLowerCase()) return false;
+            const { key } = getMonthKeyAndLabel(r.semaineLundi || r.createdAt);
+            return key === targetCoverageMonthKey;
+          });
+          const latest = [...zoneMensuels].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0];
+          return {
+            zone,
+            latestReport: latest,
+            status: latest ? latest.status : ('MANQUANT' as const)
+          };
+        });
+
+        const receivedZonesCount = monthlyZoneCoverage.filter((item) => item.latestReport).length;
+
+        const renderPipelineCard = (report: WeeklyReport, accent: 'ponctuel' | 'mensuel') => {
+          const isUrgent = report.priority === 'URGENT' || report.urgenceLevel >= 4;
+          const borderStyle =
+            report.status === 'TRAITE'
+              ? 'border-slate-200 hover:border-emerald-300 opacity-95'
+              : report.status === 'EN_COURS'
+              ? 'border-amber-200 hover:border-amber-400'
+              : accent === 'ponctuel'
+              ? 'border-purple-200/80 hover:border-purple-400'
+              : 'border-blue-200/80 hover:border-blue-400';
+
+          return (
+            <div
+              key={report.id}
+              onClick={() => onOpenReportDetail(report)}
+              className={`bg-white p-4 rounded-xl border shadow-2xs hover:shadow-xs transition cursor-pointer space-y-2.5 ${borderStyle} ${
+                isUrgent && report.status !== 'TRAITE' ? 'ring-1 ring-red-200' : ''
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-[11px] text-slate-800">
+                  {report.caseNumber || `#${report.id.slice(-4)}`}
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200/60">
+                  Zone {report.zone}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ReportTypeBadge type={report.type || 'PERIODIQUE'} size="sm" />
+                <PriorityBadge priority={report.priority} urgenceLevel={report.urgenceLevel} size="sm" />
+              </div>
+
+              <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">
+                {report.sujet || (accent === 'ponctuel' ? 'Demande ponctuelle' : 'Reporting mensuel de zone')}
+              </h4>
+
+              <p className="text-[11px] text-slate-500 line-clamp-2">
+                {accent === 'ponctuel'
+                  ? report.detailsDemandeRetour || report.situationsPrioritaires || 'Demande d\'intervention au Bureau.'
+                  : report.activitesLocales || report.situationsPrioritaires || report.nouveauxContactes || 'Bilan d\'activité mensuel de la zone.'}
+              </p>
+
+              <div className="flex items-center justify-between text-[10px] text-slate-500">
+                <span className="font-semibold text-slate-700 truncate max-w-[140px]">{report.referentName}</span>
+                <span>{getMonthKeyAndLabel(report.semaineLundi || report.createdAt).label}</span>
+              </div>
+
+              <div
+                className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {report.status === 'NOUVEAU' && (
+                  <>
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(report.createdAt).toLocaleDateString('fr-FR')}
+                    </span>
+                    <button
+                      onClick={() => onUpdateStatus(report.id, 'EN_COURS')}
+                      className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-lg text-[10px] font-bold transition cursor-pointer"
+                    >
+                      {accent === 'ponctuel' ? 'Prendre en charge →' : 'Mettre en revue →'}
+                    </button>
+                  </>
+                )}
+                {report.status === 'EN_COURS' && (
+                  <>
+                    <button
+                      onClick={() => onUpdateStatus(report.id, 'NOUVEAU')}
+                      className="text-[10px] text-slate-500 hover:underline cursor-pointer"
+                    >
+                      ← Retour nouveau
+                    </button>
+                    <button
+                      onClick={() => onUpdateStatus(report.id, 'TRAITE')}
+                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition cursor-pointer"
+                    >
+                      {accent === 'ponctuel' ? 'Clôturer ✓' : 'Valider bilan ✓'}
+                    </button>
+                  </>
+                )}
+                {report.status === 'TRAITE' && (
+                  <>
+                    <span className="text-[10px] text-slate-400">
+                      {report.reponses?.length || 0} réponse(s)
+                    </span>
+                    <button
+                      onClick={() => onUpdateStatus(report.id, 'EN_COURS')}
+                      className="text-[10px] text-slate-500 hover:text-amber-700 hover:underline cursor-pointer"
+                    >
+                      {accent === 'ponctuel' ? 'Rouvrir cas' : 'Rouvrir bilan'}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
-              <span>{reports.length} dossiers au total</span>
+          );
+        };
+
+        return (
+          <div className="space-y-6">
+            {/* Header & Workflow Controls */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-2xs space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900">
+                    Suivi & Workflows Distincts (Cas Ponctuels vs Reportings Mensuels)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Séparez le traitement des demandes ponctuelles du suivi des bilans mensuels remis par chaque référent de zone.
+                  </p>
+                </div>
+
+                {/* Switcher */}
+                <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 self-start">
+                  <button
+                    type="button"
+                    onClick={() => setWorkflowTypeView('ALL_SPLIT')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      workflowTypeView === 'ALL_SPLIT'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Vue Séparée (2 Workflows)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkflowTypeView('PONCTUEL')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                      workflowTypeView === 'PONCTUEL'
+                        ? 'bg-purple-700 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-purple-900'
+                    }`}
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>Cas Ponctuels ({ponctuelReports.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWorkflowTypeView('PERIODIQUE')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                      workflowTypeView === 'PERIODIQUE'
+                        ? 'bg-blue-700 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-blue-900'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Reportings Mensuels ({mensuelReports.length})</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Zone & Month Filters */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={workflowZone}
+                    onChange={(e) => setWorkflowZone(e.target.value)}
+                    className="py-1.5 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="ALL">Toutes les zones ({customZones.length})</option>
+                    {customZones.map((z) => (
+                      <option key={z.id} value={z.name}>Zone : {z.name}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={workflowMonth}
+                    onChange={(e) => setWorkflowMonth(e.target.value)}
+                    className="py-1.5 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-semibold focus:outline-none focus:border-emerald-600"
+                  >
+                    <option value="ALL">Tous les mois</option>
+                    {availableMonths.map((m) => (
+                      <option key={m.key} value={m.key}>{m.label}</option>
+                    ))}
+                  </select>
+
+                  {(workflowZone !== 'ALL' || workflowMonth !== 'ALL') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWorkflowZone('ALL');
+                        setWorkflowMonth('ALL');
+                      }}
+                      className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer px-2"
+                    >
+                      Réinitialiser
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3 text-xs font-bold">
+                  <span className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-900 border border-purple-200">
+                    {ponctuelReports.length} cas ponctuel{ponctuelReports.length > 1 ? 's' : ''}
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 border border-blue-200">
+                    {mensuelReports.length} reporting{mensuelReports.length > 1 ? 's' : ''} mensuel{mensuelReports.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+              </div>
             </div>
+
+            {/* ===================================================================== */}
+            {/* WORKFLOW 1: CAS ISSUS DES DEMANDES PONCTUELLES (PONCTUEL)             */}
+            {/* ===================================================================== */}
+            {(workflowTypeView === 'ALL_SPLIT' || workflowTypeView === 'PONCTUEL') && (
+              <div className="bg-white rounded-2xl border border-purple-200/90 p-5 shadow-2xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-purple-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                      <Zap className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-purple-950">
+                        Workflow 1 — Cas issus des Demandes Ponctuelles
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Demandes d'appui, situations urgentes ou sollicitations ciblées envoyées par les référents
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-extrabold text-purple-900 bg-purple-100 px-3 py-1 rounded-full self-start sm:self-auto">
+                    {ponctuelReports.length} cas au total
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  {/* Col 1: Nouveaux cas */}
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-blue-200/80 space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-extrabold text-xs text-blue-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+                        Nouveaux cas ({ponctuelReports.filter(r => r.status === 'NOUVEAU').length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {ponctuelReports.filter(r => r.status === 'NOUVEAU').length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic text-center py-6">Aucun nouveau cas ponctuel</p>
+                      ) : (
+                        ponctuelReports.filter(r => r.status === 'NOUVEAU').map(r => renderPipelineCard(r, 'ponctuel'))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Col 2: En cours d'instruction */}
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-amber-200/80 space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-extrabold text-xs text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                        En cours d'instruction ({ponctuelReports.filter(r => r.status === 'EN_COURS').length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {ponctuelReports.filter(r => r.status === 'EN_COURS').length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic text-center py-6">Aucun cas en cours</p>
+                      ) : (
+                        ponctuelReports.filter(r => r.status === 'EN_COURS').map(r => renderPipelineCard(r, 'ponctuel'))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Col 3: Cas traités */}
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-emerald-200/80 space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-extrabold text-xs text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+                        Traités & Clôturés ({ponctuelReports.filter(r => r.status === 'TRAITE').length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {ponctuelReports.filter(r => r.status === 'TRAITE').length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic text-center py-6">Aucun cas clôturé</p>
+                      ) : (
+                        ponctuelReports.filter(r => r.status === 'TRAITE').map(r => renderPipelineCard(r, 'ponctuel'))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ===================================================================== */}
+            {/* WORKFLOW 2: REPORTINGS MENSUELS PAR ZONE (PERIODIQUE)                 */}
+            {/* ===================================================================== */}
+            {(workflowTypeView === 'ALL_SPLIT' || workflowTypeView === 'PERIODIQUE') && (
+              <div className="bg-white rounded-2xl border border-blue-200/90 p-5 shadow-2xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-blue-100">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-blue-950">
+                        Workflow 2 — Reportings Mensuels des Référents par Zone
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Bilans mensuels obligatoires pour faire le point sur ce qui a été réalisé chaque mois dans chaque zone
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-extrabold text-blue-900 bg-blue-100 px-3 py-1 rounded-full self-start sm:self-auto">
+                    {mensuelReports.length} bilan{mensuelReports.length > 1 ? 's' : ''} mensuel{mensuelReports.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+
+                {/* Suivi de complétude par zone pour le mois cible */}
+                <div className="bg-blue-50/50 border border-blue-200/70 rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-blue-950 flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-blue-700" />
+                      <span>Couverture des bilans mensuels par zone ({targetCoverageMonthLabel}) :</span>
+                    </span>
+                    <span className="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-white text-blue-900 border border-blue-200">
+                      {receivedZonesCount} / {customZones.length} zones ont remis leur bilan
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {monthlyZoneCoverage.map(({ zone, latestReport, status }) => {
+                      const badgeCls =
+                        status === 'TRAITE'
+                          ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                          : status === 'EN_COURS'
+                          ? 'bg-amber-100 text-amber-900 border-amber-300'
+                          : status === 'NOUVEAU'
+                          ? 'bg-blue-100 text-blue-900 border-blue-300'
+                          : 'bg-white text-slate-500 border-dashed border-slate-300';
+
+                      const statusLabel =
+                        status === 'TRAITE'
+                          ? 'Validé ✓'
+                          : status === 'EN_COURS'
+                          ? 'En revue'
+                          : status === 'NOUVEAU'
+                          ? 'Reçu'
+                          : 'En attente';
+
+                      return (
+                        <button
+                          key={zone.id}
+                          type="button"
+                          onClick={() => {
+                            if (latestReport) {
+                              onOpenReportDetail(latestReport);
+                            } else {
+                              setWorkflowZone(zone.name);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer hover:shadow-2xs ${badgeCls}`}
+                          title={latestReport ? `Ouvrir le bilan de ${zone.name}` : `Aucun bilan mensuel déposé pour ${zone.name} en ${targetCoverageMonthLabel}`}
+                        >
+                          <span>{zone.name}</span>
+                          <span className="text-[10px] opacity-85">• {statusLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  {/* Col 1: Bilans reçus / À lire */}
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-blue-200/80 space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-extrabold text-xs text-blue-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+                        Bilans reçus / À lire ({mensuelReports.filter(r => r.status === 'NOUVEAU').length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {mensuelReports.filter(r => r.status === 'NOUVEAU').length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic text-center py-6">Aucun nouveau bilan mensuel</p>
+                      ) : (
+                        mensuelReports.filter(r => r.status === 'NOUVEAU').map(r => renderPipelineCard(r, 'mensuel'))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Col 2: En cours d'analyse */}
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-amber-200/80 space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-extrabold text-xs text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                        En cours d'analyse ({mensuelReports.filter(r => r.status === 'EN_COURS').length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {mensuelReports.filter(r => r.status === 'EN_COURS').length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic text-center py-6">Aucun bilan en cours de revue</p>
+                      ) : (
+                        mensuelReports.filter(r => r.status === 'EN_COURS').map(r => renderPipelineCard(r, 'mensuel'))
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Col 3: Bilans validés */}
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-emerald-200/80 space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-extrabold text-xs text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+                        Bilans mensuels validés ({mensuelReports.filter(r => r.status === 'TRAITE').length})
+                      </span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {mensuelReports.filter(r => r.status === 'TRAITE').length === 0 ? (
+                        <p className="text-[11px] text-slate-400 italic text-center py-6">Aucun bilan validé</p>
+                      ) : (
+                        mensuelReports.filter(r => r.status === 'TRAITE').map(r => renderPipelineCard(r, 'mensuel'))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* 1. NOUVEAUX */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-blue-200/80 space-y-3">
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="font-extrabold text-xs text-blue-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                  Nouveaux dossiers ({newCount})
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {reports.filter(r => r.status === 'NOUVEAU').map(report => (
-                  <div
-                    key={report.id}
-                    onClick={() => onOpenReportDetail(report)}
-                    className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-blue-300 hover:shadow-xs transition cursor-pointer space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-slate-800">{report.caseNumber || `#${report.id.slice(-4)}`}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                        Zone {report.zone}
-                      </span>
-                    </div>
-
-                    <h4 className="text-xs font-bold text-slate-900 line-clamp-2">{report.sujet}</h4>
-                    <p className="text-[11px] text-slate-500 line-clamp-2">{report.detailsDemandeRetour || report.situationsPrioritaires}</p>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                      <span className="text-[10px] text-slate-400">
-                        {new Date(report.createdAt).toLocaleDateString('fr-FR')}
-                      </span>
-                      <button
-                        onClick={() => onUpdateStatus(report.id, 'EN_COURS')}
-                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-lg text-[10px] font-bold transition"
-                      >
-                        Prendre en charge →
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 2. EN COURS */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-amber-200/80 space-y-3">
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="font-extrabold text-xs text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  En cours de traitement ({enCoursCount})
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {reports.filter(r => r.status === 'EN_COURS').map(report => (
-                  <div
-                    key={report.id}
-                    onClick={() => onOpenReportDetail(report)}
-                    className="bg-white p-4 rounded-xl border border-amber-200 shadow-2xs hover:border-amber-400 hover:shadow-xs transition cursor-pointer space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-slate-800">{report.caseNumber || `#${report.id.slice(-4)}`}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-900">
-                        Zone {report.zone}
-                      </span>
-                    </div>
-
-                    <h4 className="text-xs font-bold text-slate-900 line-clamp-2">{report.sujet}</h4>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => onUpdateStatus(report.id, 'NOUVEAU')}
-                        className="text-[10px] text-slate-500 hover:underline"
-                      >
-                        ← Retour nouveau
-                      </button>
-                      <button
-                        onClick={() => onUpdateStatus(report.id, 'TRAITE')}
-                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition"
-                      >
-                        Clôturer ✓
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 3. TRAITES & CLOTURES */}
-            <div className="bg-slate-50 rounded-2xl p-4 border border-emerald-200/80 space-y-3">
-              <div className="flex items-center justify-between px-2 py-1">
-                <span className="font-extrabold text-xs text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-                  Traités & Clôturés ({traiteCount})
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {reports.filter(r => r.status === 'TRAITE').map(report => (
-                  <div
-                    key={report.id}
-                    onClick={() => onOpenReportDetail(report)}
-                    className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs hover:border-emerald-300 hover:shadow-xs transition cursor-pointer space-y-2 opacity-90 hover:opacity-100"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-slate-800">{report.caseNumber || `#${report.id.slice(-4)}`}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Traité
-                      </span>
-                    </div>
-
-                    <h4 className="text-xs font-bold text-slate-900 line-clamp-2">{report.sujet}</h4>
-                    
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                      <span className="text-[10px] text-slate-400">
-                        {report.reponses?.length || 0} réponse(s)
-                      </span>
-                      <button
-                        onClick={() => onUpdateStatus(report.id, 'EN_COURS')}
-                        className="text-[10px] text-slate-500 hover:text-amber-700 hover:underline"
-                      >
-                        Rouvrir dossier
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* SUBTAB 4: PILOTAGE & STATISTIQUES */}
@@ -967,6 +1291,17 @@ export const AdminReportingView: React.FC<AdminReportingViewProps> = ({
             members={members}
             userRole={userRole}
             onOpenReportDetail={onOpenReportDetail}
+            onFilterZone={(zone) => {
+              setSelectedZone(zone);
+              setWorkflowZone(zone);
+            }}
+            onFilterStatus={(status) => setStatusFilter(status)}
+            onFilterPriority={(priority) => setPriorityFilter(priority)}
+            onFilterType={(type) => {
+              setTypeFilter(type);
+              setWorkflowTypeView(type);
+            }}
+            onNavigateToCasManagement={() => setSubTab('LISTE')}
           />
         </div>
       )}

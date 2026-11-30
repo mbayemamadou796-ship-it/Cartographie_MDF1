@@ -93,12 +93,12 @@ export const ReportTypeBadge: React.FC<ReportTypeBadgeProps> = ({
   return isPonctuel ? (
     <span className={`inline-flex items-center bg-purple-50 text-purple-900 border border-purple-300 font-bold shadow-2xs ${sizeClasses}`}>
       <Zap className="w-3 h-3 text-purple-600 fill-purple-200" />
-      <span>Remontée Ponctuelle</span>
+      <span>Cas Ponctuel</span>
     </span>
   ) : (
-    <span className={`inline-flex items-center bg-blue-50 text-blue-900 border border-blue-200 font-medium ${sizeClasses}`}>
+    <span className={`inline-flex items-center bg-blue-50 text-blue-900 border border-blue-200 font-bold ${sizeClasses}`}>
       <FileText className="w-3 h-3 text-blue-600" />
-      <span>Reporting Périodique</span>
+      <span>Reporting Mensuel</span>
     </span>
   );
 };
