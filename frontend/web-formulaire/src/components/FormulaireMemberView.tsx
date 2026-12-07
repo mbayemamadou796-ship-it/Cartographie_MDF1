@@ -385,7 +385,7 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
       {/* Main Brand Header Banner */}
       <header className="bg-white border-b border-emerald-200 shadow-xs sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-[240px] flex-1">
             <LogoMbok
               size="sm"
               showText={true}

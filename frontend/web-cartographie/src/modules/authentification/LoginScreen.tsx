@@ -72,12 +72,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               appName
             )}
           </h1>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-3 py-0.5 rounded-full border border-emerald-200/70 mt-1">
-            {associationName}
+          <span className="inline-flex items-center text-xs font-semibold text-emerald-800 bg-emerald-50/90 px-4 py-1 rounded-full border border-emerald-200/80 mt-2">
+            {associationName} – au service de la fraternité !
           </span>
-          <p className="text-xs font-medium text-slate-600 mt-2 max-w-sm leading-relaxed">
-            {tagline}
-          </p>
         </div>
 
         {/* Error Alert */}

@@ -151,7 +151,13 @@ export const LogoMbok: React.FC<LogoMbokProps> = ({
             )}
           </div>
           {tagline && (
-            <p className={`text-emerald-800/90 font-medium leading-snug truncate max-w-[260px] md:max-w-[320px] xl:max-w-md ${dimensions.motto}`}>
+            <p
+              className={`leading-snug max-w-2xl ${dimensions.motto} ${
+                tagline.trim().toLowerCase() === 'au service de la fraternité !'
+                  ? 'italic font-semibold text-[#2b7e16]/90 tracking-wide whitespace-nowrap'
+                  : 'text-emerald-800/90 font-medium'
+              }`}
+            >
               {tagline}
             </p>
           )}
