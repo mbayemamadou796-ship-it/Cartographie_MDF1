@@ -1,6 +1,9 @@
 import { Mandat, MandatRealisation, MandatDocument, MandatBilan, MandatStatus, RealisationStatus } from '../types';
 
 const MANDATS_STORAGE_KEY = 'mbok_de_france_mandats_v1';
+const MANDATS_INITIALIZED_KEY = 'mbok_de_france_mandats_initialized_v1';
+const MANDATS_DELETED_DOC_IDS_KEY = 'mbok_de_france_mandats_deleted_docs_v1';
+const MANDATS_DELETED_IDS_KEY = 'mbok_de_france_mandats_deleted_ids_v1';
 
 export const INITIAL_MANDATS: Mandat[] = [
   {
@@ -230,13 +233,55 @@ export const INITIAL_MANDATS: Mandat[] = [
 ];
 
 export class MandatService {
+  private static getDeletedSet(key: string): Set<string> {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set(parsed);
+      }
+    } catch {}
+    return new Set();
+  }
+
+  private static markDeleted(key: string, id: string): void {
+    try {
+      const set = this.getDeletedSet(key);
+      set.add(id);
+      localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-500)));
+    } catch {}
+  }
+
+  private static sanitizeMandats(mandats: Mandat[]): Mandat[] {
+    const deletedMandatIds = this.getDeletedSet(MANDATS_DELETED_IDS_KEY);
+    const deletedDocIds = this.getDeletedSet(MANDATS_DELETED_DOC_IDS_KEY);
+    return mandats
+      .filter((m) => m && !deletedMandatIds.has(m.id))
+      .map((m) => ({
+        ...m,
+        documents: (m.documents || []).filter((d) => d && !deletedDocIds.has(d.id)),
+        realisations: (m.realisations || []).map((r) => ({
+          ...r,
+          documents: (r.documents || []).filter((d) => d && !deletedDocIds.has(d.id))
+        }))
+      }));
+  }
+
   static getMandats(): Mandat[] {
     try {
       const data = localStorage.getItem(MANDATS_STORAGE_KEY);
-      if (data) {
+      if (data !== null) {
         const parsed = JSON.parse(data);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          return this.sanitizeMandats(parsed);
+        }
       }
+      if (localStorage.getItem(MANDATS_INITIALIZED_KEY) === 'true') {
+        return [];
+      }
+      const seeded = this.sanitizeMandats(INITIAL_MANDATS);
+      this.saveMandats(seeded);
+      return seeded;
     } catch (e) {
       console.error('Erreur lecture mandats', e);
     }
@@ -245,9 +290,11 @@ export class MandatService {
 
   static saveMandats(mandats: Mandat[]): void {
     try {
-      localStorage.setItem(MANDATS_STORAGE_KEY, JSON.stringify(mandats));
+      const sanitized = this.sanitizeMandats(mandats);
+      localStorage.setItem(MANDATS_STORAGE_KEY, JSON.stringify(sanitized));
+      localStorage.setItem(MANDATS_INITIALIZED_KEY, 'true');
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('mbok_mandats_updated', { detail: mandats }));
+        window.dispatchEvent(new CustomEvent('mbok_mandats_updated', { detail: sanitized }));
       }
     } catch (e) {
       console.error('Erreur sauvegarde mandats', e);
@@ -284,6 +331,7 @@ export class MandatService {
   }
 
   static deleteMandat(id: string): Mandat[] {
+    this.markDeleted(MANDATS_DELETED_IDS_KEY, id);
     const mandats = this.getMandats().filter((m) => m.id !== id);
     this.saveMandats(mandats);
     return mandats;
@@ -362,6 +410,7 @@ export class MandatService {
   }
 
   static deleteDocumentFromMandat(mandatId: string, docId: string): Mandat[] {
+    this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId);
     const mandats = this.getMandats();
     const mIdx = mandats.findIndex((m) => m.id === mandatId);
     if (mIdx !== -1) {
@@ -369,7 +418,28 @@ export class MandatService {
       mandats[mIdx].updatedAt = new Date().toISOString();
       this.saveMandats(mandats);
     }
-    return mandats;
+    return this.getMandats();
+  }
+
+  static deleteDocumentFromRealisation(mandatId: string, realId: string, docId: string): Mandat[] {
+    this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId);
+    const mandats = this.getMandats();
+    const mIdx = mandats.findIndex((m) => m.id === mandatId);
+    if (mIdx !== -1) {
+      mandats[mIdx].realisations = (mandats[mIdx].realisations || []).map((r) => {
+        if (r.id === realId) {
+          return {
+            ...r,
+            documents: (r.documents || []).filter((d) => d.id !== docId),
+            updatedAt: new Date().toISOString()
+          };
+        }
+        return r;
+      });
+      mandats[mIdx].updatedAt = new Date().toISOString();
+      this.saveMandats(mandats);
+    }
+    return this.getMandats();
   }
 
   // Bilan saving

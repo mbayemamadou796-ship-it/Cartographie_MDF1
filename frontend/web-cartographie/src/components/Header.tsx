@@ -10,6 +10,7 @@ interface HeaderProps {
   onExportExcel: () => void;
   onExportCsv: () => void;
   logoUrl?: string;
+  appName?: string;
   associationName?: string;
   tagline?: string;
   onEditLogoClick?: () => void;
@@ -26,6 +27,7 @@ export const Header: React.FC<HeaderProps> = ({
   onExportExcel,
   onExportCsv,
   logoUrl,
+  appName = 'MDF Connect',
   associationName,
   tagline,
   onEditLogoClick,
@@ -37,51 +39,53 @@ export const Header: React.FC<HeaderProps> = ({
   const [showExportMenu, setShowExportMenu] = useState(false);
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-emerald-200 shadow-xs transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
-        <div className="flex items-center justify-between gap-3 sm:gap-4">
+    <header className="relative z-30 bg-white/95 backdrop-blur-md border-b border-emerald-200 shadow-xs transition-all">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           
           {/* Brand Logo & Name */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0 shrink-0 max-w-full">
             <LogoMbok
-              size="md"
+              size="sm"
               showText={true}
               logoUrl={logoUrl}
               editable={userRole === 'admin'}
               onEditClick={userRole === 'admin' ? onEditLogoClick : undefined}
+              appTitle={appName}
+              badgeLabel={associationName || 'Mbok de France'}
               associationName={associationName}
               tagline={tagline}
             />
           </div>
 
           {/* Action Buttons & Profile (Right aligned) */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 ml-auto">
 
-            {/* DIRECT ACCESS LINK TO WEB-FORMULAIRE (Requested by User) */}
+            {/* DIRECT ACCESS LINK TO MDF CONNECT - ESPACE MEMBRES */}
             {onSwitchPortal && (
               <button
                 onClick={() => onSwitchPortal('formulaire')}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-black rounded-xl border border-emerald-400/40 shadow-sm transition-all active:scale-95 cursor-pointer"
-                title="Accéder au formulaire membre (Inscription / Mise à jour avec sélection des villes et statut recherche d'emploi)"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-black rounded-xl border border-emerald-400/40 shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                title="Ouvrir MDF Connect – Espace membres (Inscription & mise à jour de la base de données)"
               >
                 <span className="text-sm">📝</span>
-                <span className="hidden sm:inline font-['Outfit'] font-black tracking-wide">Web-Formulaire</span>
-                <span className="sm:hidden font-['Outfit'] font-black">Formulaire</span>
-                <ExternalLink className="w-3 h-3 text-emerald-100 ml-0.5" />
+                <span className="hidden 2xl:inline font-['Outfit'] font-black tracking-wide">MDF Connect – Espace membres</span>
+                <span className="2xl:hidden font-['Outfit'] font-black">Espace membres</span>
+                <ExternalLink className="w-3 h-3 text-emerald-100 ml-0.5 shrink-0" />
               </button>
             )}
 
-            {/* DIRECT ACCESS LINK TO WEB-RENCONTRE (Requested by User) */}
-            {onSwitchPortal && (
+            {/* DIRECT ACCESS LINK TO MDF CONNECT - RENCONTRES (Admin uniquement) */}
+            {onSwitchPortal && userRole === 'admin' && (
               <button
                 onClick={() => onSwitchPortal('rencontre')}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-gradient-to-r from-emerald-800 via-teal-900 to-emerald-950 hover:from-emerald-700 hover:to-teal-800 text-white text-xs font-black rounded-xl border border-emerald-500/40 shadow-sm transition-all active:scale-95 cursor-pointer"
-                title="Accéder directement à l'application web-rencontre (Sondage public de participation)"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-gradient-to-r from-emerald-800 via-teal-900 to-emerald-950 hover:from-emerald-700 hover:to-teal-800 text-white text-xs font-black rounded-xl border border-emerald-500/40 shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                title="Ouvrir MDF Connect – Rencontres (Sondage et organisation des rencontres)"
               >
                 <span className="text-sm">🕌</span>
-                <span className="hidden sm:inline font-['Outfit'] font-black tracking-wide">Web-Rencontre 2026</span>
-                <span className="sm:hidden font-['Outfit'] font-black">Rencontre</span>
-                <ExternalLink className="w-3 h-3 text-emerald-300 ml-0.5" />
+                <span className="hidden 2xl:inline font-['Outfit'] font-black tracking-wide">MDF Connect – Rencontres</span>
+                <span className="2xl:hidden font-['Outfit'] font-black">Rencontres</span>
+                <ExternalLink className="w-3 h-3 text-emerald-300 ml-0.5 shrink-0" />
               </button>
             )}
 

@@ -24,7 +24,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-base tracking-tight text-white">MDF — Administration & Pilotage</span>
+                <span className="font-extrabold text-base tracking-tight text-white">MDF Connect — Administration & Pilotage</span>
                 <span className="bg-indigo-500/20 text-indigo-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-indigo-500/30">
                   Bureau National
                 </span>
@@ -35,14 +35,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
           {/* User Profile & Portal Switcher Actions */}
           <div className="flex items-center gap-3">
-            {/* Quick Switch Button to Cartographie */}
+            {/* Quick Switch Button to MDF Connect */}
             <button
               onClick={() => onSwitchPortal('cartographie')}
               className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-800 transition"
-              title="Retour à la Cartographie générale"
+              title="Retour à MDF Connect (Bureau)"
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Cartographie</span>
+              <span>MDF Connect</span>
             </button>
 
             <button

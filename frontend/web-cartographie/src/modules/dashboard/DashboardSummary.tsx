@@ -108,13 +108,13 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
             <h2 className="text-base sm:text-lg font-bold text-slate-900 font-['Outfit']">
               {userRole === 'referent'
                 ? `Tableau de bord Référent — Zone ${zoneLabel}`
-                : 'Tableau de bord Mbok de France'}
+                : 'Tableau de bord MDF Connect'}
             </h2>
           </div>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
             {userRole === 'referent'
               ? `Vue synthétique et indicateurs clés réservés aux membres de la zone ${zoneLabel}`
-              : 'Vue synthétique des données et indicateurs clés de la communauté MDF'}
+              : 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.'}
           </p>
         </div>
 
@@ -289,9 +289,9 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
             <button
               onClick={onOpenPublicRencontre}
               className="px-4 py-2.5 bg-white hover:bg-emerald-50 text-emerald-950 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer border border-emerald-300"
-              title="Ouvrir l'application web-rencontre publique"
+              title="Ouvrir l'application MDF Connect – Rencontres"
             >
-              <span>🕌 Ouvrir Web-Rencontre</span>
+              <span>🕌 MDF Connect – Rencontres</span>
               <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-md font-extrabold">Public</span>
             </button>
           )}

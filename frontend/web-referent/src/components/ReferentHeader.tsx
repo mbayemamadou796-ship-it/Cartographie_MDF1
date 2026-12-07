@@ -26,7 +26,7 @@ export const ReferentHeader: React.FC<ReferentHeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-base tracking-tight text-white">MDF — Portail Référent</span>
+                <span className="font-extrabold text-base tracking-tight text-white">MDF Connect — Portail Référent</span>
                 <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
                   Zone {userZone}
                 </span>
@@ -38,26 +38,14 @@ export const ReferentHeader: React.FC<ReferentHeaderProps> = ({
           {/* User Profile & Portal Switcher Actions */}
           <div className="flex items-center gap-2.5">
             
-            {/* Quick Link to Web-Rencontre */}
-            <button
-              onClick={() => onSwitchPortal('rencontre')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-black border border-emerald-400/40 shadow-xs transition cursor-pointer"
-              title="Accéder directement à l'application web-rencontre (Sondage 2026)"
-            >
-              <span>🕌</span>
-              <span className="hidden sm:inline font-['Outfit']">Web-Rencontre 2026</span>
-              <span className="sm:hidden font-['Outfit']">Rencontre</span>
-              <ExternalLink className="w-3 h-3 text-emerald-200 ml-0.5" />
-            </button>
-
-            {/* Quick Switch Button to Cartographie */}
+            {/* Quick Switch Button to MDF Connect */}
             <button
               onClick={() => onSwitchPortal('cartographie')}
               className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition cursor-pointer"
-              title="Retour à la Cartographie générale"
+              title="Retour à MDF Connect (Bureau)"
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Cartographie</span>
+              <span>MDF Connect</span>
             </button>
 
             {currentUser?.role === 'admin' && (

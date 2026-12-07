@@ -545,23 +545,53 @@ Fait à : ___________________, le ___/___/2026
   }
 ];
 
+const DOCUMENTS_INITIALIZED_KEY = 'mbok_de_france_documents_initialized_v1';
+const DOCUMENTS_DELETED_IDS_KEY = 'mbok_de_france_documents_deleted_v1';
+
 export class DocumentService {
+  private static getDeletedIds(): Set<string> {
+    try {
+      const raw = localStorage.getItem(DOCUMENTS_DELETED_IDS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set(parsed);
+      }
+    } catch {}
+    return new Set();
+  }
+
+  private static markDeletedId(id: string): void {
+    try {
+      const set = this.getDeletedIds();
+      set.add(id);
+      localStorage.setItem(DOCUMENTS_DELETED_IDS_KEY, JSON.stringify(Array.from(set).slice(-500)));
+    } catch {}
+  }
+
   static getDocuments(): UsefulDocument[] {
     try {
       const data = localStorage.getItem(DOCUMENTS_STORAGE_KEY);
-      if (data) {
+      const deletedIds = this.getDeletedIds();
+      if (data !== null) {
         const parsed: UsefulDocument[] = JSON.parse(data);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Merge missing content from INITIAL_DOCUMENTS if not present
-          return parsed.map((d) => {
-            const defaultMatch = INITIAL_DOCUMENTS.find((init) => init.id === d.id);
-            if (defaultMatch && !d.content) {
-              return { ...d, content: defaultMatch.content };
-            }
-            return d;
-          });
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((d) => d && !deletedIds.has(d.id))
+            .map((d) => {
+              const defaultMatch = INITIAL_DOCUMENTS.find((init) => init.id === d.id);
+              if (defaultMatch && !d.content) {
+                return { ...d, content: defaultMatch.content };
+              }
+              return d;
+            });
         }
       }
+      if (localStorage.getItem(DOCUMENTS_INITIALIZED_KEY) === 'true') {
+        return [];
+      }
+      const seeded = INITIAL_DOCUMENTS.filter((d) => !deletedIds.has(d.id));
+      this.saveDocuments(seeded);
+      return seeded;
     } catch (e) {
       console.error('Erreur lecture documents utiles', e);
     }
@@ -570,9 +600,12 @@ export class DocumentService {
 
   static saveDocuments(docs: UsefulDocument[]): void {
     try {
-      localStorage.setItem(DOCUMENTS_STORAGE_KEY, JSON.stringify(docs));
+      const deletedIds = this.getDeletedIds();
+      const cleaned = docs.filter((d) => d && !deletedIds.has(d.id));
+      localStorage.setItem(DOCUMENTS_STORAGE_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(DOCUMENTS_INITIALIZED_KEY, 'true');
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('mbok_documents_updated', { detail: docs }));
+        window.dispatchEvent(new CustomEvent('mbok_documents_updated', { detail: cleaned }));
       }
     } catch (e) {
       console.error('Erreur sauvegarde documents', e);
@@ -670,6 +703,7 @@ export class DocumentService {
   }
 
   static deleteDocument(id: string): UsefulDocument[] {
+    this.markDeletedId(id);
     const docs = this.getDocuments().filter((d) => d.id !== id);
     this.saveDocuments(docs);
     return docs;

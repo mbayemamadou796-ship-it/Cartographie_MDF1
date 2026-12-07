@@ -176,8 +176,9 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
 
       {/* Footer */}
       <footer className="bg-white border-t border-emerald-100 py-6 text-center text-xs text-slate-500">
-        <div className="max-w-5xl mx-auto px-4 flex items-center justify-center">
-          <p>© {new Date().getFullYear()} Mbok de France (MDF)</p>
+        <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <p className="font-semibold text-slate-700">© {new Date().getFullYear()} MDF Connect – Rencontres • Mbok de France</p>
+          <p className="text-[11px] text-emerald-800">Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.</p>
         </div>
       </footer>
 

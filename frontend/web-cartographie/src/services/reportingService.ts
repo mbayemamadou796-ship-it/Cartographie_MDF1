@@ -721,7 +721,7 @@ export class ReportingService {
           date: now,
           authorName: reportData.referentName || 'Référent de zone',
           authorRole: `Référent ${reportData.zone}`,
-          action: `Création du ${reportData.type === 'PONCTUEL' ? 'cas ponctuel' : 'reporting périodique'} ${nextCaseNumber}`,
+          action: `Création du ${reportData.type === 'PONCTUEL' ? 'cas ponctuel' : 'reporting mensuel'} ${nextCaseNumber}`,
           details: reportData.sujet || 'Transmission initiale'
         }
       ],
@@ -846,7 +846,7 @@ export class ReportingService {
           date: now,
           authorName: reportData.referentName || 'Référent de zone',
           authorRole: `Référent ${reportData.zone}`,
-          action: `Création du ${reportData.type === 'PONCTUEL' ? 'cas ponctuel' : 'reporting périodique'} ${nextCaseNumber}`,
+          action: `Création du ${reportData.type === 'PONCTUEL' ? 'cas ponctuel' : 'reporting mensuel'} ${nextCaseNumber}`,
           details: reportData.sujet || 'Transmission initiale'
         }
       ],

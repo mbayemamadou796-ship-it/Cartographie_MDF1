@@ -33,6 +33,8 @@ import { AppFormulaire } from '../../../web-formulaire/src/app/AppFormulaire';
 import { exportToExcel, exportToCsv } from '../utils/excelUtils';
 import { FRENCH_ZONES } from '../modules/membres/AdminMemberFormModal';
 import { geocodeVille, calculateCityOffsetCoordinates } from '../services/geocodingService';
+import { getOfflineCoordinates } from '../utils/geocoding';
+import { DEPARTEMENT_TO_ZONE, OFFLINE_COMMUNES_DB } from '../../../../shared/utils/frenchCommunes';
 import { ReportingsView } from '../modules/reportings/ReportingsView';
 import { ReportingService } from '../services/reportingService';
 import { MandatsView } from '../modules/mandats/MandatsView';
@@ -58,7 +60,7 @@ const INITIAL_AUDIT_LOGS: AuditLog[] = [
     timestamp: new Date(Date.now() - 7200000).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
     category: 'system',
     action: 'Initialisation du système',
-    details: 'Cartographie Mbok de France opérationnelle avec annuaire et gestion par zones',
+    details: 'MDF Connect opérationnel avec annuaire, cartographie et gestion par zones',
     userId: 'usr-admin',
     userName: 'Administrateur MDF',
     userRole: 'admin',
@@ -201,14 +203,30 @@ export default function App() {
 
   // App Settings State
   const [appSettings, setAppSettings] = useState<AppSettings>(() => {
+    const defaultTagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.';
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const migratedAppName =
+          !parsed.appName || parsed.appName === 'Cartographie MDF'
+            ? 'MDF Connect'
+            : parsed.appName;
+        const migratedTagline =
+          !parsed.tagline || parsed.tagline === 'au service de la fraternité !'
+            ? defaultTagline
+            : parsed.tagline;
+        return {
+          ...parsed,
+          appName: migratedAppName,
+          tagline: migratedTagline
+        };
+      }
     } catch {}
     return {
-      appName: 'Cartographie MDF',
+      appName: 'MDF Connect',
       associationName: 'Mbok de France',
-      tagline: 'au service de la fraternité !',
+      tagline: defaultTagline,
       defaultCountry: 'France',
       mapDefaultZoom: 6
     };
@@ -319,14 +337,21 @@ export default function App() {
       zoneMap.set(dz.name.toLowerCase(), { ...dz, memberIds: [...dz.memberIds] });
     });
 
-    // Merge saved zones if they belong to FRENCH_ZONES
+    // Merge saved zones (preserving custom zones as well as default regional zones)
     savedZones.forEach((sz) => {
-      if (FRENCH_ZONES.includes(sz.name)) {
-        const existing = zoneMap.get(sz.name.toLowerCase());
-        zoneMap.set(sz.name.toLowerCase(), {
+      if (!sz || !sz.name) return;
+      const key = sz.name.toLowerCase();
+      const existing = zoneMap.get(key);
+      if (existing) {
+        zoneMap.set(key, {
           ...existing,
           ...sz,
-          memberIds: Array.from(new Set([...(existing?.memberIds || []), ...(sz.memberIds || [])]))
+          memberIds: Array.from(new Set([...(existing.memberIds || []), ...(sz.memberIds || [])]))
+        });
+      } else {
+        zoneMap.set(key, {
+          ...sz,
+          memberIds: Array.from(new Set(sz.memberIds || []))
         });
       }
     });
@@ -462,18 +487,28 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Keep browser tab title synchronized with the active application
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (appMode === 'formulaire') {
+      document.title = `MDF Connect – Espace membres | ${appSettings.associationName}`;
+    } else if (appMode === 'rencontre') {
+      document.title = `MDF Connect – Rencontres | ${appSettings.associationName}`;
+    } else if (appMode === 'referent') {
+      document.title = `${appSettings.appName} — Portail Référent | ${appSettings.associationName}`;
+    } else if (appMode === 'admin') {
+      document.title = `${appSettings.appName} — Administration | ${appSettings.associationName}`;
+    } else {
+      document.title = `${appSettings.appName} — ${appSettings.associationName}`;
+    }
+  }, [appMode, appSettings.appName, appSettings.associationName]);
+
   // Demandes State with LocalStorage Persistence
   const [demandes, setDemandes] = useState<DemandeMember[]>(() => {
-    const existing = DemandeService.getDemandes();
-    if (existing && existing.length > 0) {
-      // Exclude requests that were already validated (they are already integrated as members in zones)
-      const activeDemandes = existing.filter((d) => d.status !== 'VALIDEE');
-      if (activeDemandes.length !== existing.length) {
-        DemandeService.saveDemandes(activeDemandes);
-      }
-      return activeDemandes;
+    if (DemandeService.hasInitialized()) {
+      return DemandeService.getDemandes();
     }
-    // Seed sample pending demandes if empty for initial test
+    // Seed sample pending demandes only on first initialization
     const initialDemandes: DemandeMember[] = [
       {
         id: 'dem-001',
@@ -634,7 +669,7 @@ export default function App() {
   useEffect(() => {
     const allowedTabs = userRole === 'admin'
       ? ['dashboard', 'rencontres', 'directory', 'zones', 'reportings', 'documents', 'mandats', 'demandes', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
-      : ['dashboard', 'rencontres', 'directory', 'zones', 'reportings', 'documents'];
+      : ['dashboard', 'directory', 'zones', 'reportings', 'documents'];
 
     if (!allowedTabs.includes(activeTab)) {
       setActiveTab('directory');
@@ -657,19 +692,44 @@ export default function App() {
 
     // 2. Automatically Determine MDF Regional Zone based on Zone, Region, City, Departement, or CodePostal
     const requestedZone = (dataToUse.zone || dataToUse.region || '').trim();
-    const vLower = (dataToUse.ville || '').toLowerCase();
-    const dLower = (dataToUse.departement || '').toLowerCase();
-    const cpLower = (dataToUse.codePostal || '').toLowerCase();
+    const vLower = (dataToUse.ville || '').trim().toLowerCase();
+    const dLower = (dataToUse.departement || '').trim().toLowerCase();
+    const cpLower = (dataToUse.codePostal || '').trim().toLowerCase();
 
-    let assignedZone = 'Île-de-France';
+    let assignedZone = '';
 
+    const customZoneMatch = customZones.find(
+      (cz) => cz.name.trim().toLowerCase() === requestedZone.toLowerCase()
+    );
     const directMatch = FRENCH_ZONES.find(
       (fz) => fz.toLowerCase() === requestedZone.toLowerCase()
     );
 
-    if (directMatch) {
+    if (customZoneMatch) {
+      assignedZone = customZoneMatch.name;
+    } else if (directMatch) {
       assignedZone = directMatch;
-    } else if (
+    } else if (vLower && OFFLINE_COMMUNES_DB[vLower]?.zone) {
+      assignedZone = OFFLINE_COMMUNES_DB[vLower].zone;
+    } else {
+      const offlineGeo = getOfflineCoordinates(dataToUse.ville || '', requestedZone);
+      if (offlineGeo.region) {
+        assignedZone = offlineGeo.region;
+      } else {
+        const deptMatch = (dataToUse.departement || dataToUse.codePostal || '').match(/\b(97[1-6]|2[ABab]|\d{2})\b/);
+        const cpPrefix = cpLower.length >= 2 ? cpLower.slice(0, 2).toUpperCase() : '';
+        const deptCode = deptMatch ? deptMatch[1].toUpperCase() : cpPrefix;
+        if (deptCode && DEPARTEMENT_TO_ZONE[deptCode]) {
+          assignedZone = DEPARTEMENT_TO_ZONE[deptCode];
+        }
+      }
+    }
+
+    if (!assignedZone) {
+      assignedZone = 'Île-de-France';
+    }
+
+    if (
       requestedZone.toLowerCase().includes('bretagne') ||
       vLower.includes('rennes') || vLower.includes('brest') || vLower.includes('quimper') ||
       vLower.includes('lorient') || vLower.includes('vannes') || vLower.includes('saint-brieuc') ||
@@ -679,91 +739,19 @@ export default function App() {
       dLower.includes('morbihan') || dLower.includes('côtes') || dLower.includes('cotes') ||
       cpLower.startsWith('35') || cpLower.startsWith('29') || cpLower.startsWith('56') || cpLower.startsWith('22')
     ) {
-      assignedZone = 'Bretagne';
-    } else if (
-      requestedZone.toLowerCase().includes('auvergne') || requestedZone.toLowerCase().includes('rhône') || requestedZone.toLowerCase().includes('rhone') ||
-      vLower.includes('lyon') || vLower.includes('grenoble') || vLower.includes('saint-étienne') || vLower.includes('saint-etienne') || vLower.includes('clermont') ||
-      dLower.includes('69') || dLower.includes('38') || dLower.includes('42') || dLower.includes('63') || dLower.includes('74') || dLower.includes('73') ||
-      cpLower.startsWith('69') || cpLower.startsWith('38') || cpLower.startsWith('42') || cpLower.startsWith('63') || cpLower.startsWith('74') || cpLower.startsWith('73')
-    ) {
-      assignedZone = 'Auvergne-Rhône-Alpes';
-    } else if (
-      requestedZone.toLowerCase().includes('pays de la loire') || requestedZone.toLowerCase().includes('loire') ||
-      vLower.includes('nantes') || vLower.includes('angers') || vLower.includes('le mans') || vLower.includes('saint-nazaire') ||
-      dLower.includes('44') || dLower.includes('49') || dLower.includes('72') || dLower.includes('85') || dLower.includes('53') ||
-      cpLower.startsWith('44') || cpLower.startsWith('49') || cpLower.startsWith('72') || cpLower.startsWith('85') || cpLower.startsWith('53')
-    ) {
-      assignedZone = 'Pays de la Loire';
-    } else if (
-      requestedZone.toLowerCase().includes('hauts-de-france') || requestedZone.toLowerCase().includes('nord') ||
-      vLower.includes('lille') || vLower.includes('amiens') || vLower.includes('roubaix') || vLower.includes('dunkerque') ||
-      dLower.includes('59') || dLower.includes('62') || dLower.includes('80') || dLower.includes('60') || dLower.includes('02') ||
-      cpLower.startsWith('59') || cpLower.startsWith('62') || cpLower.startsWith('80') || cpLower.startsWith('60') || cpLower.startsWith('02')
-    ) {
-      assignedZone = 'Hauts-de-France';
-    } else if (
-      requestedZone.toLowerCase().includes('grand est') || requestedZone.toLowerCase().includes('alsace') ||
-      vLower.includes('strasbourg') || vLower.includes('reims') || vLower.includes('metz') || vLower.includes('nancy') ||
-      dLower.includes('67') || dLower.includes('68') || dLower.includes('57') || dLower.includes('54') || dLower.includes('51') ||
-      cpLower.startsWith('67') || cpLower.startsWith('68') || cpLower.startsWith('57') || cpLower.startsWith('54') || cpLower.startsWith('51')
-    ) {
-      assignedZone = 'Grand Est';
-    } else if (
-      requestedZone.toLowerCase().includes('nouvelle-aquitaine') || requestedZone.toLowerCase().includes('aquitaine') ||
-      vLower.includes('bordeaux') || vLower.includes('limoges') || vLower.includes('poitiers') || vLower.includes('pau') ||
-      dLower.includes('33') || dLower.includes('87') || dLower.includes('86') || dLower.includes('64') || dLower.includes('17') ||
-      cpLower.startsWith('33') || cpLower.startsWith('87') || cpLower.startsWith('86') || cpLower.startsWith('64') || cpLower.startsWith('17')
-    ) {
-      assignedZone = 'Nouvelle-Aquitaine';
-    } else if (
-      requestedZone.toLowerCase().includes('occitanie') ||
-      vLower.includes('toulouse') || vLower.includes('montpellier') || vLower.includes('nîmes') || vLower.includes('nimes') ||
-      dLower.includes('31') || dLower.includes('34') || dLower.includes('30') || dLower.includes('66') || dLower.includes('11') ||
-      cpLower.startsWith('31') || cpLower.startsWith('34') || cpLower.startsWith('30') || cpLower.startsWith('66') || cpLower.startsWith('11')
-    ) {
-      assignedZone = 'Occitanie';
-    } else if (
-      requestedZone.toLowerCase().includes('provence') || requestedZone.toLowerCase().includes('paca') || requestedZone.toLowerCase().includes('côte d\'azur') ||
-      vLower.includes('marseille') || vLower.includes('nice') || vLower.includes('toulon') || vLower.includes('aix') ||
-      dLower.includes('13') || dLower.includes('06') || dLower.includes('83') || dLower.includes('84') ||
-      cpLower.startsWith('13') || cpLower.startsWith('06') || cpLower.startsWith('83') || cpLower.startsWith('84')
-    ) {
-      assignedZone = 'Provence-Alpes-Côte d\'Azur';
-    } else if (
-      requestedZone.toLowerCase().includes('normandie') ||
-      vLower.includes('rouen') || vLower.includes('caen') || vLower.includes('le havre') ||
-      dLower.includes('76') || dLower.includes('14') || dLower.includes('50') || dLower.includes('27') || dLower.includes('61') ||
-      cpLower.startsWith('76') || cpLower.startsWith('14') || cpLower.startsWith('50') || cpLower.startsWith('27') || cpLower.startsWith('61')
-    ) {
-      assignedZone = 'Normandie';
-    } else if (
-      requestedZone.toLowerCase().includes('bourgogne') || requestedZone.toLowerCase().includes('franche-comté') ||
-      vLower.includes('dijon') || vLower.includes('besançon') || vLower.includes('besancon') ||
-      dLower.includes('21') || dLower.includes('25') || dLower.includes('90') || dLower.includes('71') ||
-      cpLower.startsWith('21') || cpLower.startsWith('25') || cpLower.startsWith('90') || cpLower.startsWith('71')
-    ) {
-      assignedZone = 'Bourgogne-Franche-Comté';
-    } else if (
-      requestedZone.toLowerCase().includes('centre') ||
-      vLower.includes('orléans') || vLower.includes('orleans') || vLower.includes('tours') ||
-      dLower.includes('45') || dLower.includes('37') || dLower.includes('18') || dLower.includes('41') ||
-      cpLower.startsWith('45') || cpLower.startsWith('37') || cpLower.startsWith('18') || cpLower.startsWith('41')
-    ) {
-      assignedZone = 'Centre-Val de Loire';
-    } else if (
-      requestedZone.toLowerCase().includes('corse') ||
-      vLower.includes('ajaccio') || vLower.includes('bastia') ||
-      dLower.includes('20') || cpLower.startsWith('20')
-    ) {
-      assignedZone = 'Corse';
+      if (!customZoneMatch && !directMatch) assignedZone = 'Bretagne';
     }
-
     const finalZone = assignedZone;
 
     // 3. Create or update member
-    const newMemberId = targetDemande.targetMemberId || `mdf-validated-${Date.now()}`;
+    const existingMatchedMember = members.find(
+      (m) =>
+        (targetDemande.targetMemberId && m.id === targetDemande.targetMemberId) ||
+        (dataToUse.email && m.email && m.email.toLowerCase() === dataToUse.email.toLowerCase())
+    );
+    const resolvedMemberId = targetDemande.targetMemberId || existingMatchedMember?.id || `mdf-validated-${Date.now()}`;
     const newMember: Member = {
-      id: newMemberId,
+      id: resolvedMemberId,
       nom: dataToUse.nom || 'Nom',
       prenom: dataToUse.prenom || 'Prénom',
       email: dataToUse.email || '',
@@ -788,26 +776,34 @@ export default function App() {
 
     setMembers((prev) => {
       const existingIndex = prev.findIndex(
-        (m) => m.id === newMemberId || (newMember.email && m.email.toLowerCase() === newMember.email.toLowerCase())
+        (m) => m.id === resolvedMemberId || (newMember.email && m.email.toLowerCase() === newMember.email.toLowerCase())
       );
       if (existingIndex !== -1) {
         const updated = [...prev];
-        updated[existingIndex] = { ...updated[existingIndex], ...newMember };
+        updated[existingIndex] = { ...updated[existingIndex], ...newMember, id: updated[existingIndex].id };
         return updated;
       }
       return [newMember, ...prev];
     });
 
-    // 3b. Instantly add member to matching zone in customZones state
+    // 3b. Instantly add member to matching zone in customZones state (and remove from other zones if updated)
     setCustomZones((prev) => {
       return prev.map((z) => {
-        if (z.name.trim().toLowerCase() === finalZone.trim().toLowerCase()) {
-          if (!z.memberIds.includes(newMemberId)) {
+        const isTargetZone = z.name.trim().toLowerCase() === finalZone.trim().toLowerCase();
+        if (isTargetZone) {
+          if (!z.memberIds.includes(resolvedMemberId)) {
             return {
               ...z,
-              memberIds: [...z.memberIds, newMemberId]
+              memberIds: [...z.memberIds, resolvedMemberId]
             };
           }
+          return z;
+        }
+        if (z.memberIds.includes(resolvedMemberId)) {
+          return {
+            ...z,
+            memberIds: z.memberIds.filter((id) => id !== resolvedMemberId)
+          };
         }
         return z;
       });
@@ -893,6 +889,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(LOCAL_STORAGE_USERS_KEY, JSON.stringify(users));
+      window.dispatchEvent(new CustomEvent('mbok_users_updated', { detail: users }));
     } catch {}
   }, [users]);
 
@@ -901,74 +898,95 @@ export default function App() {
     let membersAdded = false;
     let zonesChanged = false;
 
-    let updatedMembers = [...members];
-    let updatedZones = [...customZones];
+    const updatedMembers = [...members];
+    const activeReferents = users.filter((u) => u.role === 'referent' && u.active !== false);
 
-    users.forEach((u) => {
-      if (u.role === 'referent') {
-        const fullName = u.name || `${u.prenom || ''} ${u.nom || ''}`.trim();
+    // Ensure every active referent exists as a member in the directory
+    const referentMemberIdMap = new Map<string, string>();
+    activeReferents.forEach((u) => {
+      const fullName = `${u.prenom || ''} ${u.nom || ''}`.trim() || u.name;
+      let matchingMember = updatedMembers.find(
+        (m) =>
+          (m.email && u.email && m.email.toLowerCase() === u.email.toLowerCase()) ||
+          (`${m.prenom} ${m.nom}`.toLowerCase() === fullName.toLowerCase())
+      );
 
-        // 1. Check if user exists as a member in directory
-        let matchingMember = updatedMembers.find(
-          (m) =>
-            (m.email && u.email && m.email.toLowerCase() === u.email.toLowerCase()) ||
-            (`${m.prenom} ${m.nom}`.toLowerCase() === fullName.toLowerCase())
-        );
-
-        if (!matchingMember) {
-          const newMember: Member = {
-            id: `mdf-ref-${u.id}`,
-            nom: u.nom || u.name?.split(' ')[1] || 'Nom',
-            prenom: u.prenom || u.name?.split(' ')[0] || 'Prénom',
-            email: u.email,
-            telephone: '06 00 00 00 00',
-            region: u.region || 'Île-de-France',
-            zone: u.region || 'Île-de-France',
-            ville: u.region === 'Bretagne' ? 'Rennes' : 'Paris',
-            departement: u.region || 'France',
-            pays: 'France',
-            fonction: `Référent Régional ${u.region || ''}`,
-            organisation: 'Mbok de France',
-            latitude: 48.8566,
-            longitude: 2.3522
-          };
-          updatedMembers.push(newMember);
-          matchingMember = newMember;
-          membersAdded = true;
-        }
-
-        const memberId = matchingMember.id;
-
-        // 2. Link referent to custom zone(s)
-        updatedZones = updatedZones.map((z) => {
-          const isTargetZone =
-            (u.assignedZoneIds && u.assignedZoneIds.includes(z.id)) ||
-            (u.region && z.name.trim().toLowerCase() === u.region.trim().toLowerCase());
-
-          if (isTargetZone) {
-            const hasMember = z.memberIds.includes(memberId);
-            const needsRefInfo = z.referentUserId !== u.id || z.referentName !== fullName;
-            if (!hasMember || needsRefInfo) {
-              zonesChanged = true;
-              return {
-                ...z,
-                referentUserId: u.id,
-                referentName: fullName,
-                memberIds: Array.from(new Set([...z.memberIds, memberId]))
-              };
-            }
-          } else if (z.referentUserId === u.id && !isTargetZone) {
-            // Unassign from zones not assigned to this user
-            zonesChanged = true;
-            return {
-              ...z,
-              referentUserId: undefined,
-              referentName: undefined
-            };
-          }
-          return z;
-        });
+      if (!matchingMember) {
+        const newMember: Member = {
+          id: `mdf-ref-${u.id}`,
+          nom: u.nom || u.name?.split(' ')[1] || 'Nom',
+          prenom: u.prenom || u.name?.split(' ')[0] || 'Prénom',
+          email: u.email,
+          telephone: '06 00 00 00 00',
+          region: u.region || 'Île-de-France',
+          zone: u.region || 'Île-de-France',
+          ville: u.region === 'Bretagne' ? 'Rennes' : 'Paris',
+          departement: u.region || 'France',
+          pays: 'France',
+          fonction: `Référent Régional ${u.region || ''}`,
+          organisation: 'Mbok de France',
+          latitude: 48.8566,
+          longitude: 2.3522
+        };
+        updatedMembers.push(newMember);
+        matchingMember = newMember;
+        membersAdded = true;
       }
+
+      referentMemberIdMap.set(u.id, matchingMember.id);
+    });
+
+    // Synchronize customZones referent assignments cleanly
+    const updatedZones = customZones.map((z) => {
+      const zNameLower = z.name.trim().toLowerCase();
+      const matchedReferents = activeReferents.filter((u) => {
+        if (u.assignedZoneIds && u.assignedZoneIds.length > 0) {
+          return u.assignedZoneIds.includes(z.id);
+        }
+        return Boolean(u.region && u.region.trim().toLowerCase() === zNameLower);
+      });
+
+      if (matchedReferents.length > 0) {
+        const primaryRef = matchedReferents[0];
+        const combinedRefName = matchedReferents
+          .map((u) => `${u.prenom || ''} ${u.nom || ''}`.trim() || u.name)
+          .filter(Boolean)
+          .join(', ');
+        const refMemberIds = matchedReferents
+          .map((u) => referentMemberIdMap.get(u.id))
+          .filter((id): id is string => Boolean(id));
+
+        const missingMember = refMemberIds.some((id) => !z.memberIds.includes(id));
+        const needsRefInfo = z.referentUserId !== primaryRef.id || z.referentName !== combinedRefName;
+
+        if (missingMember || needsRefInfo) {
+          zonesChanged = true;
+          return {
+            ...z,
+            referentUserId: primaryRef.id,
+            referentName: combinedRefName,
+            memberIds: Array.from(new Set([...z.memberIds, ...refMemberIds]))
+          };
+        }
+        return z;
+      }
+
+      // No active referent claims this zone: preserve only if explicitly assigned to an active admin
+      if (z.referentUserId || z.referentName) {
+        const existingUser = z.referentUserId
+          ? users.find((u) => u.id === z.referentUserId && u.active !== false && u.role === 'admin')
+          : undefined;
+        if (!existingUser) {
+          zonesChanged = true;
+          return {
+            ...z,
+            referentUserId: undefined,
+            referentName: undefined
+          };
+        }
+      }
+
+      return z;
     });
 
     if (membersAdded) {
@@ -1454,15 +1472,73 @@ export default function App() {
       createdAt: new Date().toISOString()
     };
     setCustomZones((prev) => [created, ...prev]);
+
+    if (created.referentUserId) {
+      setUsers((prevUsers) =>
+        prevUsers.map((u) => {
+          if (u.id !== created.referentUserId || u.role !== 'referent') return u;
+          const baseIds =
+            u.assignedZoneIds && u.assignedZoneIds.length > 0
+              ? u.assignedZoneIds
+              : customZones
+                  .filter((z) => u.region && z.name.trim().toLowerCase() === u.region.trim().toLowerCase())
+                  .map((z) => z.id);
+          return {
+            ...u,
+            assignedZoneIds: Array.from(new Set([...baseIds, created.id]))
+          };
+        })
+      );
+    }
+
     addAuditLog('zone', 'Création de zone', `Zone "${created.name}" créée`, 'info', created.id, created.name);
     showToast(`Zone "${created.name}" créée avec succès.`);
   };
 
   const handleUpdateZone = (zoneId: string, updates: Partial<CustomZone>) => {
+    const target = customZones.find((z) => z.id === zoneId);
     setCustomZones((prev) =>
       prev.map((z) => (z.id === zoneId ? { ...z, ...updates } : z))
     );
-    const target = customZones.find((z) => z.id === zoneId);
+
+    if ('referentUserId' in updates && updates.referentUserId !== target?.referentUserId) {
+      const nextRefId = updates.referentUserId;
+      const targetNameLower = (target?.name || updates.name || '').trim().toLowerCase();
+
+      setUsers((prevUsers) =>
+        prevUsers.map((u) => {
+          if (u.role !== 'referent') return u;
+
+          // Build effective current zone IDs for this referent
+          const effectiveZoneIds =
+            u.assignedZoneIds && u.assignedZoneIds.length > 0
+              ? [...u.assignedZoneIds]
+              : customZones
+                  .filter((z) => u.region && z.name.trim().toLowerCase() === u.region.trim().toLowerCase())
+                  .map((z) => z.id);
+
+          if (nextRefId && u.id === nextRefId) {
+            return {
+              ...u,
+              assignedZoneIds: Array.from(new Set([...effectiveZoneIds, zoneId]))
+            };
+          }
+
+          if (effectiveZoneIds.includes(zoneId)) {
+            const remaining = effectiveZoneIds.filter((id) => id !== zoneId);
+            const clearRegion = u.region && u.region.trim().toLowerCase() === targetNameLower;
+            return {
+              ...u,
+              assignedZoneIds: remaining,
+              region: clearRegion ? '' : u.region
+            };
+          }
+
+          return u;
+        })
+      );
+    }
+
     addAuditLog('zone', 'Mise à jour de zone', `Zone "${updates.name || target?.name || zoneId}" mise à jour`, 'info', zoneId, target?.name);
     showToast('Zone mise à jour.');
   };
@@ -1783,6 +1859,7 @@ export default function App() {
       <LoginScreen
         onLogin={handleLogin}
         logoUrl={appSettings.logoUrl}
+        appName={appSettings.appName}
         associationName={appSettings.associationName}
         tagline={appSettings.tagline}
       />
@@ -1818,6 +1895,7 @@ export default function App() {
         onExportExcel={handleExportExcel}
         onExportCsv={handleExportCsv}
         logoUrl={appSettings.logoUrl}
+        appName={appSettings.appName}
         associationName={appSettings.associationName}
         tagline={appSettings.tagline}
         onEditLogoClick={() => setIsEditLogoModalOpen(true)}
@@ -1862,12 +1940,14 @@ export default function App() {
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
         
-        {/* Tab: Rencontres & Sondages (MDF Bureau & Référents) */}
-        {activeTab === 'rencontres' && (
+        {/* Tab: Rencontres & Sondages (MDF Bureau Admin uniquement) */}
+        {activeTab === 'rencontres' && userRole === 'admin' && (
           <RencontresView
             userRole={userRole}
             currentUser={currentUser}
             members={scopedMembers}
+            customZones={customZones}
+            users={users}
             onShowToast={showToast}
             onOpenPublicSurvey={(rencontreId) => {
               switchAppMode('rencontre');
@@ -2055,6 +2135,8 @@ export default function App() {
         {activeTab === 'demandes' && userRole === 'admin' && (
           <DemandesView
             demandes={demandes}
+            members={members}
+            customZones={customZones}
             userRole={userRole}
             onValiderDemande={handleValiderDemande}
             onRefuserDemande={handleRefuserDemande}

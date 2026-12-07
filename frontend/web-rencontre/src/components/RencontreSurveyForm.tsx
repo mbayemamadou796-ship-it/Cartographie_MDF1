@@ -41,7 +41,24 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
   const [telephone, setTelephone] = useState(existingResponseToEdit?.telephone || '');
   const [zone, setZone] = useState(existingResponseToEdit?.zone || 'Île-de-France');
   const [ville, setVille] = useState(existingResponseToEdit?.ville || '');
-  const [referentName] = useState(existingResponseToEdit?.referentName || '');
+
+  const availableZones = React.useMemo(() => {
+    const base = [...FRENCH_ZONES];
+    try {
+      const raw = localStorage.getItem('mbok_de_france_custom_zones_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((z: { name?: string }) => {
+            if (z.name && !base.some((b) => b.toLowerCase() === z.name!.trim().toLowerCase())) {
+              base.push(z.name.trim());
+            }
+          });
+        }
+      }
+    } catch {}
+    return base;
+  }, []);
 
   // Survey Questions State
   const [participation, setParticipation] = useState<RencontreParticipation>(
@@ -97,6 +114,8 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
     setIsSubmitting(true);
 
     try {
+      const autoReferent = RencontreService.resolveReferentForZone(zone) || 'Bureau MDF';
+
       const responsePayload = {
         id: existingResponseToEdit?.id,
         rencontreId: rencontre.id,
@@ -107,7 +126,7 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
         telephone: telephone.trim(),
         zone: zone || 'Île-de-France',
         ville: ville.trim(),
-        referentName: referentName || (zone === 'Bretagne' ? 'Modou Mbaye' : zone === 'Île-de-France' ? 'Aïssatou Diallo' : 'Bureau MDF'),
+        referentName: autoReferent,
         participation,
         dureePresence: isOui ? dureePresence : undefined,
         aideOrganisation: isOui ? aideOrganisation : false,
@@ -245,7 +264,7 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
                 onChange={(e) => setZone(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-xs font-bold bg-white outline-none cursor-pointer"
               >
-                {FRENCH_ZONES.map((z) => (
+                {availableZones.map((z) => (
                   <option key={z} value={z}>{z}</option>
                 ))}
               </select>

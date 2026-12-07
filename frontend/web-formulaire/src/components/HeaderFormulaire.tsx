@@ -19,13 +19,13 @@ export const HeaderFormulaire: React.FC<HeaderFormulaireProps> = ({
         <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-emerald-950 text-emerald-300 py-1.5 px-4 text-xs font-semibold flex items-center justify-between border-b border-emerald-900/50">
           <span className="flex items-center gap-1.5 text-[11px]">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            Espace Membres — Formulaire d'inscription & mise à jour Mbok de France
+            MDF Connect – Espace membres • Mbok de France
           </span>
           <button
             onClick={onSwitchToBureau}
             className="hover:text-white bg-emerald-800/40 hover:bg-emerald-700/50 text-emerald-200 px-2.5 py-0.5 rounded-md border border-emerald-700/50 transition-all flex items-center gap-1 text-[11px] font-bold"
           >
-            <span>Passer à l'application Cartographie (Bureau MDF)</span>
+            <span>Passer à MDF Connect (Bureau)</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -43,10 +43,10 @@ export const HeaderFormulaire: React.FC<HeaderFormulaireProps> = ({
             </div>
             <div>
               <div className="font-black text-lg font-['Outfit'] tracking-tight text-white group-hover:text-emerald-300 transition-colors">
-                Mbok de France
+                MDF Connect – Espace membres
               </div>
               <div className="text-[10px] text-emerald-400 font-bold tracking-widest uppercase">
-                Portail Membres & Adhésions
+                Mbok de France • Inscriptions & Mises à jour
               </div>
             </div>
           </div>

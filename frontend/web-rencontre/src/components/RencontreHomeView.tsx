@@ -48,10 +48,10 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
         <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 bg-teal-100/50 rounded-full blur-3xl pointer-events-none" />
 
         {/* Top Status & Year Badge */}
-        <div className="flex items-center justify-between gap-2 mb-4 relative z-10">
+        <div className="flex items-center justify-between gap-2 mb-4 relative z-10 flex-wrap">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold shadow-2xs">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Édition Officielle {rencontre.annee}</span>
+            <span>MDF Connect – Rencontres • Édition {rencontre.annee}</span>
           </div>
 
           <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${

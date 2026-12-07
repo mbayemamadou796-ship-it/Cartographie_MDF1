@@ -1041,7 +1041,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({
 
         {/* Modal Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-500 shrink-0">
-          <span>Mbok de France — Cartographie et Réseau Territorial</span>
+          <span>MDF Connect — Mbok de France</span>
           <button
             onClick={onClose}
             className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl transition-colors"

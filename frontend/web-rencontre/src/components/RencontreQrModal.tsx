@@ -50,6 +50,9 @@ export const RencontreQrModal: React.FC<RencontreQrModalProps> = ({
         <h3 className="text-xl font-black text-slate-900 mb-1">
           QR Code du Sondage
         </h3>
+        <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider mb-1">
+          MDF Connect – Rencontres
+        </p>
         <p className="text-xs text-slate-500 font-medium mb-5">
           {rencontre.nom} — {rencontre.lieu} ({rencontre.dateAffichage || rencontre.annee})
         </p>

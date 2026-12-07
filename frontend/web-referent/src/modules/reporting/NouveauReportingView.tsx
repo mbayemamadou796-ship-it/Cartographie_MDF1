@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { WeeklyReport, ReportingType, ReportingPriority, AppUser } from '@shared/types';
-import { Send, AlertTriangle, Calendar, FileText, CheckCircle2, ShieldAlert, Sparkles, HelpCircle } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { WeeklyReport, ReportingType, ReportingPriority, AppUser, ReportAttachment } from '@shared/types';
+import { Send, AlertTriangle, Calendar, Paperclip, X, Eye } from 'lucide-react';
+import { AttachmentPreviewModal } from '../../../../web-cartographie/src/modules/reportings/AttachmentPreviewModal';
+import { saveAttachmentToDB } from '../../../../web-cartographie/src/utils/attachmentStorage';
 
 interface NouveauReportingViewProps {
   currentUser: AppUser | null;
@@ -15,20 +17,50 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
   onSubmitReport,
   onCancel
 }) => {
+  const getDefaultMonth = () => new Date().toISOString().slice(0, 7);
+  const getDefaultDate = () => new Date().toISOString().slice(0, 10);
+
+  const formatMonthLabel = (monthStr: string) => {
+    const d = new Date(`${monthStr}-01`);
+    if (isNaN(d.getTime())) return monthStr;
+    const raw = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  };
+
   const [reportType, setReportType] = useState<ReportingType>('PERIODIQUE');
   const [sujet, setSujet] = useState('');
-  const [semaineLundi, setSemaineLundi] = useState(() => {
-    const d = new Date();
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-    return new Date(d.setDate(diff)).toISOString().split('T')[0];
-  });
+  const [bilanMonth, setBilanMonth] = useState(getDefaultMonth);
+  const [semaineLundi, setSemaineLundi] = useState(getDefaultDate);
   const [urgenceLevel, setUrgenceLevel] = useState<number>(1);
   const [nouveauxContactes, setNouveauxContactes] = useState('');
   const [situationsPrioritaires, setSituationsPrioritaires] = useState('');
   const [activitesLocales, setActivitesLocales] = useState('');
   const [besoinRetourBureau, setBesoinRetourBureau] = useState(false);
   const [detailsDemandeRetour, setDetailsDemandeRetour] = useState('');
+  const [piecesJointes, setPiecesJointes] = useState<ReportAttachment[]>([]);
+  const [previewAttachment, setPreviewAttachment] = useState<ReportAttachment | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+    Array.from(e.target.files).forEach((file: File) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const newDoc: ReportAttachment = {
+          id: `att-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          url: event.target?.result as string,
+          uploadedAt: new Date().toISOString()
+        };
+        saveAttachmentToDB(newDoc);
+        setPiecesJointes((prev) => [...prev, newDoc]);
+      };
+      reader.readAsDataURL(file);
+    });
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,30 +70,39 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
       priority = urgenceLevel >= 4 ? 'URGENT' : 'IMPORTANT';
     }
 
+    const referenceDate =
+      reportType === 'PERIODIQUE'
+        ? `${bilanMonth || getDefaultMonth()}-01`
+        : semaineLundi || getDefaultDate();
+
+    const monthLabel = formatMonthLabel(bilanMonth || getDefaultMonth());
+
     const newReport: Omit<WeeklyReport, 'id' | 'createdAt'> = {
       referentId: currentUser?.id || 'ref-default',
-      referentName: currentUser?.nom || 'Référent Zone',
+      referentName: currentUser?.nom || currentUser?.name || 'Référent Zone',
       email: currentUser?.email || 'referent@mbokdefrance.fr',
       zone: currentZone,
       type: reportType,
-      sujet: sujet || (reportType === 'PONCTUEL' ? 'Demande / Cas Ponctuel' : `Bilan Mensuel - ${semaineLundi}`),
+      sujet: sujet.trim() || (reportType === 'PONCTUEL' ? 'Demande / Cas Ponctuel' : `Bilan mensuel — ${monthLabel} (${currentZone})`),
       priority,
-      semaineLundi,
-      nouveauxContactes,
-      situationsPrioritaires,
-      activitesLocales,
-      besoinRetourBureau: besoinRetourBureau || urgenceLevel >= 3,
-      detailsDemandeRetour,
+      semaineLundi: referenceDate,
+      nouveauxContactes: nouveauxContactes.trim() || undefined,
+      situationsPrioritaires: situationsPrioritaires.trim() || undefined,
+      activitesLocales: activitesLocales.trim() || undefined,
+      piecesJointes: piecesJointes.length > 0 ? piecesJointes : undefined,
+      besoinRetourBureau: besoinRetourBureau || reportType === 'PONCTUEL' || urgenceLevel >= 3,
+      detailsDemandeRetour: detailsDemandeRetour.trim() || undefined,
       urgenceLevel,
       status: 'NOUVEAU',
+      lastActivityAt: new Date().toISOString(),
       actionHistory: [
         {
           id: `act-${Date.now()}`,
           date: new Date().toISOString(),
-          authorName: currentUser?.nom || 'Référent Zone',
+          authorName: currentUser?.nom || currentUser?.name || 'Référent Zone',
           authorRole: `Référent ${currentZone}`,
           action: `Création du ${reportType === 'PONCTUEL' ? 'cas ponctuel' : 'reporting mensuel'}`,
-          details: sujet || 'Transmission initiale'
+          details: sujet.trim() || (reportType === 'PERIODIQUE' ? `Bilan mensuel ${monthLabel}` : 'Transmission initiale')
         }
       ]
     };
@@ -77,8 +118,10 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
             ✍️
           </div>
           <div>
-            <h1 className="text-xl font-black text-slate-900">Nouveau Reporting / Signalement</h1>
-            <p className="text-xs text-slate-500">Transmettre un compte-rendu ou alerter le Bureau National MDF</p>
+            <h1 className="text-xl font-black text-slate-900">Nouveau Bilan Mensuel ou Cas Ponctuel</h1>
+            <p className="text-xs text-slate-500">
+              Distinguez votre bilan mensuel d'activité de zone d'une demande ponctuelle auprès du Bureau National MDF
+            </p>
           </div>
         </div>
 
@@ -88,21 +131,22 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
             type="button"
             onClick={() => {
               setReportType('PERIODIQUE');
+              setBesoinRetourBureau(false);
               if (urgenceLevel > 3) setUrgenceLevel(1);
             }}
-            className={`p-4 rounded-xl border-2 text-left transition flex flex-col justify-between ${
+            className={`p-4 rounded-xl border-2 text-left transition flex flex-col justify-between cursor-pointer ${
               reportType === 'PERIODIQUE'
-                ? 'border-emerald-600 bg-emerald-50/50 shadow-xs'
+                ? 'border-blue-600 bg-blue-50/50 shadow-xs'
                 : 'border-slate-200 bg-white hover:border-slate-300'
             }`}
           >
             <div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md mb-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-blue-800 bg-blue-100 px-2 py-0.5 rounded-md mb-2">
                 <Calendar className="w-3 h-3" /> Reporting Mensuel
               </span>
               <h3 className="text-sm font-bold text-slate-900">Bilan mensuel de la zone</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Bilan du mois dans la zone : nouveaux arrivants contactés, initiatives locales et actions menées.
+                Bilan du mois dans votre zone : actions réalisées, nouveaux membres accueillis et points d'attention.
               </p>
             </div>
           </button>
@@ -114,7 +158,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
               setBesoinRetourBureau(true);
               if (urgenceLevel < 3) setUrgenceLevel(3);
             }}
-            className={`p-4 rounded-xl border-2 text-left transition flex flex-col justify-between ${
+            className={`p-4 rounded-xl border-2 text-left transition flex flex-col justify-between cursor-pointer ${
               reportType === 'PONCTUEL'
                 ? 'border-purple-600 bg-purple-50/50 shadow-xs'
                 : 'border-slate-200 bg-white hover:border-slate-300'
@@ -137,12 +181,18 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
           {/* Sujet */}
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-              Objet / Sujet de la transmission *
+              {reportType === 'PONCTUEL'
+                ? 'Objet / Sujet du cas ponctuel *'
+                : 'Titre du bilan mensuel (optionnel — généré automatiquement si vide)'}
             </label>
             <input
               type="text"
-              required
-              placeholder={reportType === 'PONCTUEL' ? 'Ex: Situation critique logement membre à Lyon' : 'Ex: Bilan mensuel d’activité - Antenne Nord'}
+              required={reportType === 'PONCTUEL'}
+              placeholder={
+                reportType === 'PONCTUEL'
+                  ? 'Ex: Situation critique logement membre à Lyon'
+                  : `Bilan mensuel — ${formatMonthLabel(bilanMonth)} (${currentZone})`
+              }
               value={sujet}
               onChange={(e) => setSujet(e.target.value)}
               className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white transition font-semibold text-slate-800"
@@ -152,14 +202,25 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                {reportType === 'PONCTUEL' ? 'Date de la demande' : 'Mois / Date de référence du bilan'}
+                {reportType === 'PONCTUEL' ? 'Date de la demande *' : 'Mois concerné par le bilan *'}
               </label>
-              <input
-                type="date"
-                value={semaineLundi}
-                onChange={(e) => setSemaineLundi(e.target.value)}
-                className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white font-medium"
-              />
+              {reportType === 'PERIODIQUE' ? (
+                <input
+                  type="month"
+                  required
+                  value={bilanMonth}
+                  onChange={(e) => setBilanMonth(e.target.value)}
+                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-600 focus:bg-white font-semibold"
+                />
+              ) : (
+                <input
+                  type="date"
+                  required
+                  value={semaineLundi}
+                  onChange={(e) => setSemaineLundi(e.target.value)}
+                  className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-600 focus:bg-white font-semibold"
+                />
+              )}
             </div>
 
             <div>
@@ -172,7 +233,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
                     key={lvl}
                     type="button"
                     onClick={() => setUrgenceLevel(lvl)}
-                    className={`flex-1 py-2 text-xs font-black rounded-lg border transition ${
+                    className={`flex-1 py-2 text-xs font-black rounded-lg border transition cursor-pointer ${
                       urgenceLevel === lvl
                         ? lvl >= 4
                           ? 'bg-red-600 text-white border-red-600 shadow-xs'
@@ -189,44 +250,130 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
             </div>
           </div>
 
-          {/* Detailed Content Fields */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-              Nouveaux membres accueillis / contacts établis
-            </label>
-            <textarea
-              rows={2}
-              placeholder="Précisez les nouveaux membres rencontrés ou contactés cette période..."
-              value={nouveauxContactes}
-              onChange={(e) => setNouveauxContactes(e.target.value)}
-              className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white transition"
-            />
-          </div>
+          {reportType === 'PERIODIQUE' ? (
+            <>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Bilan des actions et activités réalisées ce mois-ci dans la zone
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Réunions de zone, visites fraternelles, actions d'entraide, événements ou projets locaux menés durant le mois..."
+                  value={activitesLocales}
+                  onChange={(e) => setActivitesLocales(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-600 focus:bg-white transition"
+                />
+              </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-              Situations prioritaires / Points d'attention
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Difficultés signalées, recherche de logement, soutien administratif, insertion..."
-              value={situationsPrioritaires}
-              onChange={(e) => setSituationsPrioritaires(e.target.value)}
-              className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white transition"
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Nouveaux membres accueillis / contacts établis ce mois-ci
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Précisez les nouveaux membres rencontrés ou contactés ce mois-ci..."
+                  value={nouveauxContactes}
+                  onChange={(e) => setNouveauxContactes(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-600 focus:bg-white transition"
+                />
+              </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-              Activités locales & Rencontres prévues
-            </label>
-            <textarea
-              rows={2}
-              placeholder="Événements d'antenne, réunions, rencontres d'entraide..."
-              value={activitesLocales}
-              onChange={(e) => setActivitesLocales(e.target.value)}
-              className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white transition"
-            />
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Points d'attention / Situations notables du mois
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Difficultés observées, besoins collectifs, insertion, logement..."
+                  value={situationsPrioritaires}
+                  onChange={(e) => setSituationsPrioritaires(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-600 focus:bg-white transition"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Description détaillée du cas / problème rencontré *
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Expliquez la situation avec précision : personne(s) concernée(s), contexte, démarches déjà tentées..."
+                  value={situationsPrioritaires}
+                  onChange={(e) => setSituationsPrioritaires(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-600 focus:bg-white transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  Personnes concernées / contacts utiles (optionnel)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Précisez le ou les membres concernés ou interlocuteurs locaux..."
+                  value={nouveauxContactes}
+                  onChange={(e) => setNouveauxContactes(e.target.value)}
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-purple-600 focus:bg-white transition"
+                />
+              </div>
+            </>
+          )}
+
+          {/* Pièces jointes */}
+          <div className="p-4 rounded-xl bg-purple-50/40 border border-purple-200/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Paperclip className="w-3.5 h-3.5 text-purple-700" />
+                <span>Pièces jointes (optionnel)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[11px] font-bold transition cursor-pointer"
+              >
+                + Ajouter un fichier
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                onChange={handleFileUpload}
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.zip"
+                className="hidden"
+              />
+            </div>
+
+            {piecesJointes.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {piecesJointes.map((doc) => (
+                  <div
+                    key={doc.id || doc.name}
+                    className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-purple-200 text-xs font-semibold text-purple-950"
+                  >
+                    <span className="truncate max-w-[180px]">{doc.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewAttachment(doc)}
+                      className="p-1 text-purple-700 hover:bg-purple-100 rounded cursor-pointer"
+                      title="Ouvrir"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPiecesJointes((prev) => prev.filter((a) => a.id !== doc.id))}
+                      className="p-1 text-slate-400 hover:text-red-600 rounded cursor-pointer"
+                      title="Retirer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Return required toggle */}
@@ -264,7 +411,7 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
             <button
               type="button"
               onClick={onCancel}
-              className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition"
+              className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition cursor-pointer"
             >
               Annuler
             </button>
@@ -273,11 +420,17 @@ export const NouveauReportingView: React.FC<NouveauReportingViewProps> = ({
               className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-2 shadow-md transition cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              <span>Transmettre au Bureau National</span>
+              <span>{reportType === 'PONCTUEL' ? 'Transmettre le cas ponctuel' : 'Transmettre le bilan mensuel'}</span>
             </button>
           </div>
         </form>
       </div>
+
+      <AttachmentPreviewModal
+        isOpen={!!previewAttachment}
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
     </div>
   );
 };

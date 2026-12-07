@@ -78,10 +78,10 @@ export const LogoMDF: React.FC<LogoMDFProps> = ({
       {showText && (
         <div className="mt-2 text-center">
           <div className="text-sm font-extrabold text-slate-800 tracking-tight font-['Outfit']">
-            Mbok de France
+            MDF Connect – Espace membres
           </div>
-          <div className="text-[11px] font-semibold text-emerald-800 italic">
-            au service de la fraternité !
+          <div className="text-[11px] font-medium text-emerald-800">
+            Mbok de France
           </div>
         </div>
       )}

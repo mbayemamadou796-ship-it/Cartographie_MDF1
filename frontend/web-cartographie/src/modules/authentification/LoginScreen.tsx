@@ -5,6 +5,7 @@ import { Lock, User, Eye, EyeOff, LogIn, AlertCircle, ShieldCheck, Shield, Check
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => boolean;
   logoUrl?: string;
+  appName?: string;
   associationName?: string;
   tagline?: string;
 }
@@ -12,8 +13,9 @@ interface LoginScreenProps {
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLogin,
   logoUrl,
+  appName = 'MDF Connect',
   associationName = 'Mbok de France',
-  tagline = 'au service de la fraternité !'
+  tagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.'
 }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -56,25 +58,25 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             size="lg"
             showText={false}
             logoUrl={logoUrl}
+            appTitle={appName}
             associationName={associationName}
             tagline={tagline}
             className="mb-3"
           />
-          <h1 className="text-2xl font-black text-slate-900 font-['Outfit'] tracking-tight">
-            Cartographie <span className="text-emerald-600">MDF</span>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 font-['Outfit'] tracking-tight">
+            {appName === 'MDF Connect' ? (
+              <>
+                MDF <span className="text-emerald-600">Connect</span>
+              </>
+            ) : (
+              appName
+            )}
           </h1>
-          <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60 mt-1.5">
-            {associationName} - {tagline}
-          </p>
-        </div>
-
-        {/* Title & Introduction */}
-        <div className="mb-6 text-center">
-          <h2 className="text-base font-bold text-slate-800">
-            Espace d'Authentification
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Connectez-vous pour accéder à la cartographie et l'annuaire des membres
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 px-3 py-0.5 rounded-full border border-emerald-200/70 mt-1">
+            {associationName}
+          </span>
+          <p className="text-xs font-medium text-slate-600 mt-2 max-w-sm leading-relaxed">
+            {tagline}
           </p>
         </div>
 
@@ -156,7 +158,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
         {/* Footer info */}
         <p className="mt-5 text-[11px] text-center text-slate-400">
-          Système sécurisé Mbok de France • v1.0 MVP
+          MDF Connect • Mbok de France • Espace sécurisé
         </p>
 
       </div>

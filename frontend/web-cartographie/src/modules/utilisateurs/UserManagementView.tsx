@@ -218,7 +218,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               Gestion des Utilisateurs & Habilitations
             </h2>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Gérez les comptes d'accès, rôles et réinitialisations de mots de passe pour l'application Cartographie MDF
+              Gérez les comptes d'accès, rôles et réinitialisations de mots de passe pour l'application MDF Connect
             </p>
           </div>
         </div>

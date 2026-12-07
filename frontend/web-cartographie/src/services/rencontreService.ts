@@ -1,7 +1,9 @@
-import { Rencontre, RencontreResponse, RencontreParticipation, RencontreDureePresence, Member } from '@shared/types';
+import { Rencontre, RencontreResponse, RencontreParticipation, RencontreDureePresence, Member, CustomZone, AppUser } from '@shared/types';
 
 export const LOCAL_STORAGE_RENCONTRES_KEY = 'mbok_de_france_rencontres_v1';
 export const LOCAL_STORAGE_RESPONSES_KEY = 'mbok_de_france_rencontre_responses_v1';
+const LOCAL_STORAGE_ZONES_KEY = 'mbok_de_france_custom_zones_v1';
+const LOCAL_STORAGE_USERS_KEY = 'mbok_de_france_users_v1';
 
 export const INITIAL_RENCONTRES: Rencontre[] = [
   {
@@ -331,6 +333,91 @@ try {
 
 export class RencontreService {
   /**
+   * Lit les zones personnalisées configurées dans l'application
+   */
+  private static readStoredZones(): CustomZone[] {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_ZONES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  }
+
+  /**
+   * Lit les utilisateurs (et référents) configurés par le super admin
+   */
+  private static readStoredUsers(): AppUser[] {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_USERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  }
+
+  /**
+   * Résout automatiquement le nom du référent attribué à une zone géographique
+   * à partir de la configuration des utilisateurs/référents et des zones par le super admin.
+   */
+  static resolveReferentForZone(
+    zoneName?: string,
+    customZones?: CustomZone[],
+    users?: AppUser[]
+  ): string | null {
+    const cleanZone = (zoneName || '').trim().toLowerCase();
+    if (!cleanZone) return null;
+
+    const zones = customZones && customZones.length > 0 ? customZones : this.readStoredZones();
+    const appUsers = users && users.length > 0 ? users : this.readStoredUsers();
+
+    const matchedZone = zones.find((z) => (z.name || '').trim().toLowerCase() === cleanZone);
+
+    // 1. Priorité aux référents actifs configurés dans la gestion des utilisateurs
+    if (appUsers.length > 0) {
+      const activeReferents = appUsers.filter((u) => u.role === 'referent' && u.active !== false);
+
+      const matchedReferents = activeReferents.filter((u) => {
+        if (u.assignedZoneIds && u.assignedZoneIds.length > 0) {
+          return matchedZone ? u.assignedZoneIds.includes(matchedZone.id) : false;
+        }
+        return Boolean(u.region && u.region.trim().toLowerCase() === cleanZone);
+      });
+
+      if (matchedReferents.length > 0) {
+        const names = matchedReferents
+          .map((u) => `${u.prenom || ''} ${u.nom || ''}`.trim() || u.name || u.username)
+          .filter(Boolean);
+        if (names.length > 0) {
+          return Array.from(new Set(names)).join(', ');
+        }
+      }
+
+      // 2. Sinon vérifier si la zone pointe explicitement vers un utilisateur actif (ex: admin assigné via Zones)
+      if (matchedZone?.referentUserId) {
+        const explicitUser = appUsers.find(
+          (u) => u.id === matchedZone.referentUserId && u.active !== false && (u.role === 'admin' || u.role === 'referent')
+        );
+        if (explicitUser && explicitUser.role === 'admin') {
+          return `${explicitUser.prenom || ''} ${explicitUser.nom || ''}`.trim() || explicitUser.name || explicitUser.username;
+        }
+      }
+
+      return null;
+    }
+
+    // 3. Repli sur le nom enregistré sur la zone si les utilisateurs ne sont pas encore initialisés
+    if (matchedZone?.referentName) {
+      return matchedZone.referentName;
+    }
+
+    return null;
+  }
+  /**
    * Helper unifié pour synchroniser en temps réel n'importe quelle vue
    */
   static subscribe(callback: () => void): () => void {
@@ -547,6 +634,7 @@ export class RencontreService {
     }
 
     const now = new Date().toISOString();
+    const autoReferent = this.resolveReferentForZone(response.zone) || 'Bureau MDF';
     let savedRecord: RencontreResponse;
 
     if (response.id) {
@@ -556,12 +644,14 @@ export class RencontreService {
         savedRecord = {
           ...responses[index],
           ...response,
+          referentName: autoReferent,
           updatedAt: now
         } as RencontreResponse;
         responses[index] = savedRecord;
       } else {
         savedRecord = {
           ...response,
+          referentName: autoReferent,
           id: response.id,
           createdAt: now,
           dateReponse: now
@@ -572,6 +662,7 @@ export class RencontreService {
       // Create new
       savedRecord = {
         ...response,
+        referentName: autoReferent,
         id: `resp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         createdAt: now,
         dateReponse: now
@@ -604,7 +695,7 @@ export class RencontreService {
   /**
    * Calcule les indicateurs statistiques pour une rencontre
    */
-  static getRencontreStats(rencontreId: string) {
+  static getRencontreStats(rencontreId: string, customZones?: CustomZone[], users?: AppUser[]) {
     const responses = this.getResponses(rencontreId);
     const total = responses.length;
 
@@ -642,10 +733,10 @@ export class RencontreService {
       .map(([zone, data]) => ({ zone, ...data }))
       .sort((a, b) => b.participants - a.participants);
 
-    // Répartition par référent
+    // Répartition par référent (résolution dynamique selon l'attribution super admin)
     const referentMap: Record<string, { referent: string; zone: string; participants: number; aide: number }> = {};
     responses.forEach(r => {
-      const ref = r.referentName || 'Bureau MDF';
+      const ref = this.resolveReferentForZone(r.zone, customZones, users) || 'Aucun référent attribué';
       if (!referentMap[ref]) {
         referentMap[ref] = { referent: ref, zone: r.zone || '', participants: 0, aide: 0 };
       }

@@ -29,7 +29,9 @@ import {
   CheckCircle2,
   Calendar,
   Clock,
-  Globe
+  Globe,
+  AlertTriangle,
+  X
 } from 'lucide-react';
 import { DocumentService } from '../../services/documentService';
 import { DocumentFormModal } from './DocumentFormModal';
@@ -65,11 +67,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       }
     };
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'mbok_de_france_useful_docs_v1' && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue);
-          if (Array.isArray(parsed)) setDocuments(parsed);
-        } catch {}
+      if (e.key === 'mbok_de_france_useful_docs_v1') {
+        setDocuments(DocumentService.getDocuments());
       }
     };
 
@@ -93,6 +92,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [docForHistory, setDocForHistory] = useState<UsefulDocument | null>(null);
+
+  const [docPendingDelete, setDocPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   // Categories metadata
   const categoriesConfig: Record<DocumentCategory, { label: string; icon: any; color: string; desc: string }> = {
@@ -199,12 +200,17 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   };
 
   const handleDeleteDocument = (id: string, name: string) => {
-    if (window.confirm(`Confirmez-vous la suppression du document "${name}" ?`)) {
-      const updated = DocumentService.deleteDocument(id);
-      setDocuments(updated);
-      onShowToast(`Document "${name}" supprimé.`);
-      onLogAudit('data', 'Suppression document utile', `Suppression du document : ${name}`, 'high');
-    }
+    setDocPendingDelete({ id, name });
+  };
+
+  const confirmDeleteDocument = () => {
+    if (!docPendingDelete) return;
+    const { id, name } = docPendingDelete;
+    const updated = DocumentService.deleteDocument(id);
+    setDocuments(updated);
+    setDocPendingDelete(null);
+    onShowToast(`Document "${name}" supprimé définitivement.`);
+    onLogAudit('data', 'Suppression document utile', `Suppression du document : ${name}`, 'high');
   };
 
   const handleTogglePublish = (id: string) => {
@@ -604,6 +610,50 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             setDocForHistory(null);
           }}
         />
+      )}
+
+      {docPendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl shadow-2xl border border-rose-200 w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-slate-900 font-['Outfit']">
+                  Supprimer le document
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Voulez-vous supprimer définitivement le document <strong className="text-slate-900">{docPendingDelete.name}</strong> ? Cette suppression est permanente.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDocPendingDelete(null)}
+                className="text-slate-400 hover:text-slate-700 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDocPendingDelete(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteDocument}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Supprimer définitivement
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

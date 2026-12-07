@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { WeeklyReport } from '@shared/types';
-import { Search, Filter, MessageSquare, Clock, CheckCircle2, AlertTriangle, Send, Eye, FileText } from 'lucide-react';
+import { WeeklyReport, ReportingType } from '@shared/types';
+import { Search, MessageSquare, Send, Eye, Paperclip } from 'lucide-react';
 
 interface MesRemonteesViewProps {
   reports: WeeklyReport[];
@@ -16,27 +16,40 @@ export const MesRemonteesView: React.FC<MesRemonteesViewProps> = ({
   onNewReportClick
 }) => {
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterType, setFilterType] = useState<'all' | ReportingType>('all');
   const [searchTerm, setSearchTerm] = useState('');
+
+  const mensuelsCount = useMemo(() => reports.filter(r => (r.type || 'PERIODIQUE') === 'PERIODIQUE').length, [reports]);
+  const ponctuelsCount = useMemo(() => reports.filter(r => r.type === 'PONCTUEL').length, [reports]);
+
+  const formatMonthLabel = (dateStr?: string) => {
+    if (!dateStr) return 'Mois en cours';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const raw = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  };
 
   const filteredReports = useMemo(() => {
     return reports.filter(r => {
       const matchStatus = filterStatus === 'all' || r.status === filterStatus;
+      const matchType = filterType === 'all' || (r.type || 'PERIODIQUE') === filterType;
       const matchSearch = 
-        `${r.sujet} ${r.caseNumber} ${r.situationsPrioritaires} ${r.detailsDemandeRetour}`
+        `${r.sujet} ${r.caseNumber} ${r.situationsPrioritaires} ${r.activitesLocales} ${r.detailsDemandeRetour}`
           .toLowerCase()
           .includes(searchTerm.toLowerCase());
-      return matchStatus && matchSearch;
+      return matchStatus && matchType && matchSearch;
     });
-  }, [reports, filterStatus, searchTerm]);
+  }, [reports, filterStatus, filterType, searchTerm]);
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <h1 className="text-xl font-extrabold text-slate-900">Mes Remontées & Dossiers ({filteredReports.length})</h1>
-            <p className="text-xs text-slate-500">Suivez l'état de traitement et échangez en direct avec le Bureau National</p>
+            <h1 className="text-xl font-extrabold text-slate-900">Mes Bilans Mensuels & Cas Ponctuels ({filteredReports.length})</h1>
+            <p className="text-xs text-slate-500">Suivez l'état de traitement de vos bilans de zone ({currentZone}) et de vos demandes ponctuelles</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -66,12 +79,43 @@ export const MesRemonteesView: React.FC<MesRemonteesViewProps> = ({
 
             <button
               onClick={onNewReportClick}
-              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition"
+              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Nouveau rapport</span>
+              <span>Nouveau bilan / cas</span>
             </button>
           </div>
+        </div>
+
+        {/* Separated Type Switcher */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setFilterType('all')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              filterType === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Tous ({reports.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterType('PERIODIQUE')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              filterType === 'PERIODIQUE' ? 'bg-blue-700 text-white' : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
+            }`}
+          >
+            Reportings Mensuels ({mensuelsCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterType('PONCTUEL')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              filterType === 'PONCTUEL' ? 'bg-purple-700 text-white' : 'bg-purple-50 text-purple-800 hover:bg-purple-100'
+            }`}
+          >
+            Cas Ponctuels ({ponctuelsCount})
+          </button>
         </div>
       </div>
 
@@ -85,6 +129,7 @@ export const MesRemonteesView: React.FC<MesRemonteesViewProps> = ({
         <div className="space-y-3">
           {filteredReports.map((report) => {
             const isUrgent = report.priority === 'URGENT' || report.urgenceLevel >= 4;
+            const isPonctuel = report.type === 'PONCTUEL';
             const repliesCount = report.reponses?.length || 0;
 
             return (
@@ -99,9 +144,9 @@ export const MesRemonteesView: React.FC<MesRemonteesViewProps> = ({
                       {report.caseNumber || `#${report.id.slice(-4)}`}
                     </span>
                     <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-md ${
-                      report.type === 'PONCTUEL' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
+                      isPonctuel ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {report.type === 'PONCTUEL' ? 'Cas ponctuel' : 'Périodique'}
+                      {isPonctuel ? 'Cas Ponctuel' : 'Reporting Mensuel'}
                     </span>
                     {isUrgent && (
                       <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-red-100 text-red-800">
@@ -115,14 +160,22 @@ export const MesRemonteesView: React.FC<MesRemonteesViewProps> = ({
                     }`}>
                       {report.status === 'TRAITE' ? 'Traité' : report.status === 'EN_COURS' ? 'En cours de traitement' : 'Nouveau'}
                     </span>
+                    {report.piecesJointes && report.piecesJointes.length > 0 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-800 border border-purple-200 flex items-center gap-1">
+                        <Paperclip className="w-3 h-3" />
+                        {report.piecesJointes.length} PJ
+                      </span>
+                    )}
                   </div>
 
                   <h3 className="text-sm font-black text-slate-900">
-                    {report.sujet || `Compte-rendu semaine du ${report.semaineLundi}`}
+                    {report.sujet || (isPonctuel ? 'Demande ponctuelle' : `Bilan mensuel — ${formatMonthLabel(report.semaineLundi || report.createdAt)}`)}
                   </h3>
 
                   <p className="text-xs text-slate-600 line-clamp-2">
-                    {report.situationsPrioritaires || report.detailsDemandeRetour || report.nouveauxContactes || 'Consulter le dossier pour plus de détails.'}
+                    {isPonctuel
+                      ? (report.situationsPrioritaires || report.detailsDemandeRetour || 'Consulter le cas pour plus de détails.')
+                      : (report.activitesLocales || report.situationsPrioritaires || report.nouveauxContactes || 'Consulter le bilan mensuel pour plus de détails.')}
                   </p>
 
                   <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1">
@@ -152,7 +205,7 @@ export const MesRemonteesView: React.FC<MesRemonteesViewProps> = ({
                       e.stopPropagation();
                       onSelectReport(report);
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Détails</span>

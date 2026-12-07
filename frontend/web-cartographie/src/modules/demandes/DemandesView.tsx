@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { DemandeMember, Member, UserRole, CustomZone } from '@shared/types';
-import { SITUATION_PROFESSIONNELLE_OPTIONS } from '../membres/AdminMemberFormModal';
+import { SITUATION_PROFESSIONNELLE_OPTIONS, FRENCH_ZONES } from '../membres/AdminMemberFormModal';
+import { DEPARTEMENT_TO_ZONE, OFFLINE_COMMUNES_DB } from '../../../../../shared/utils/frenchCommunes';
 import { 
   FileText, CheckCircle2, XCircle, Clock, Search, Filter, 
   UserCheck, MapPin, Briefcase, GraduationCap, Calendar, Phone, Mail, Building,
-  AlertCircle, Edit, Check, X, ShieldAlert, ArrowUpRight
+  AlertCircle, Edit, Check, X, ShieldAlert, ArrowUpRight, Trash2, AlertTriangle
 } from 'lucide-react';
 
 interface DemandesViewProps {
@@ -35,11 +36,48 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
   const [editForm, setEditForm] = useState<Partial<DemandeMember>>({});
   const [rejectionModalOpen, setRejectionModalOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [demandePendingDelete, setDemandePendingDelete] = useState<DemandeMember | null>(null);
 
-  const pendingCount = demandes.filter(d => d.status === 'EN_ATTENTE').length;
-  const rejectedCount = demandes.filter(d => d.status === 'REFUSEE').length;
+  const visibleDemandes = useMemo(
+    () => demandes.filter((d) => d.status !== 'VALIDEE'),
+    [demandes]
+  );
 
-  const filteredDemandes = demandes.filter(d => {
+  const availableZoneNames = useMemo(() => {
+    const names = new Set<string>(FRENCH_ZONES);
+    (customZones || []).forEach((z) => {
+      if (z.name?.trim()) names.add(z.name.trim());
+    });
+    return Array.from(names);
+  }, [customZones]);
+
+  const inferZoneFromDemande = (demande: Partial<DemandeMember>): string => {
+    const requested = (demande.zone || demande.region || '').trim();
+    if (requested) {
+      const exactCustom = availableZoneNames.find((z) => z.toLowerCase() === requested.toLowerCase());
+      if (exactCustom) return exactCustom;
+    }
+    const cityKey = (demande.ville || '').trim().toLowerCase();
+    if (cityKey && OFFLINE_COMMUNES_DB[cityKey]?.zone) {
+      return OFFLINE_COMMUNES_DB[cityKey].zone;
+    }
+    const deptRaw = (demande.departement || demande.codePostal || '').trim();
+    const deptMatch = deptRaw.match(/\b(97[1-6]|2[ABab]|\d{2})\b/);
+    if (deptMatch) {
+      const code = deptMatch[1].toUpperCase();
+      if (DEPARTEMENT_TO_ZONE[code]) return DEPARTEMENT_TO_ZONE[code];
+    }
+    if (demande.codePostal && demande.codePostal.trim().length >= 2) {
+      const cpPrefix = demande.codePostal.trim().slice(0, 2);
+      if (DEPARTEMENT_TO_ZONE[cpPrefix]) return DEPARTEMENT_TO_ZONE[cpPrefix];
+    }
+    return 'Île-de-France';
+  };
+
+  const pendingCount = visibleDemandes.filter(d => d.status === 'EN_ATTENTE').length;
+  const rejectedCount = visibleDemandes.filter(d => d.status === 'REFUSEE').length;
+
+  const filteredDemandes = visibleDemandes.filter(d => {
     const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
     const matchesType = typeFilter === 'ALL' || d.type === typeFilter;
     const q = searchQuery.toLowerCase();
@@ -55,8 +93,9 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
   });
 
   const handleOpenReview = (demande: DemandeMember) => {
+    const resolvedZone = inferZoneFromDemande(demande);
     setSelectedDemande(demande);
-    setEditForm({ ...demande });
+    setEditForm({ ...demande, zone: demande.zone || demande.region || resolvedZone });
     setRejectionReason('');
     setRejectionModalOpen(false);
   };
@@ -111,8 +150,8 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <p className="font-bold text-sm text-emerald-900">Synchronisation automatique avec le Formulaire Public</p>
-            <p className="text-emerald-800/80">Toute inscription ou mise à jour renseignée sur l'application Formulaire est immédiatement transmise en temps réel ici dans la liste des attentes.</p>
+            <p className="font-bold text-sm text-emerald-900">Synchronisation automatique avec MDF Connect – Espace membres</p>
+            <p className="text-emerald-800/80">Toute inscription ou mise à jour renseignée sur MDF Connect – Espace membres est immédiatement transmise en temps réel ici dans la liste des attentes.</p>
           </div>
         </div>
       </div>
@@ -128,7 +167,7 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
           }`}
         >
           <div className="text-xs font-bold uppercase text-slate-400 mb-1">Toutes les demandes</div>
-          <div className="text-2xl font-black">{demandes.length}</div>
+          <div className="text-2xl font-black">{visibleDemandes.length}</div>
         </button>
 
         <button
@@ -349,11 +388,12 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
 
                   {userRole === 'admin' && onDeleteDemande && (
                     <button
-                      onClick={() => onDeleteDemande(demande.id)}
-                      title="Supprimer la demande de la liste"
+                      type="button"
+                      onClick={() => setDemandePendingDelete(demande)}
+                      title="Supprimer définitivement la demande"
                       className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
                     >
-                      <X className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   )}
                 </div>
@@ -496,6 +536,19 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold"
                 />
               </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Zone géographique d'affectation</label>
+                <select
+                  value={editForm.zone || ''}
+                  onChange={(e) => setEditForm({ ...editForm, zone: e.target.value, region: e.target.value })}
+                  className="w-full p-2 bg-emerald-50 border border-emerald-300 rounded-lg text-xs font-bold text-emerald-950 cursor-pointer"
+                >
+                  {availableZoneNames.map((zName) => (
+                    <option key={zName} value={zName}>{zName}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* Automatic Processing Information Box */}
@@ -568,6 +621,53 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {demandePendingDelete && onDeleteDemande && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl shadow-2xl border border-rose-200 w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-slate-900 font-['Outfit']">
+                  Supprimer la demande
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Voulez-vous supprimer définitivement la demande de <strong className="text-slate-900">{demandePendingDelete.prenom} {demandePendingDelete.nom}</strong> ? Elle ne s'affichera plus dans la liste.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDemandePendingDelete(null)}
+                className="text-slate-400 hover:text-slate-700 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDemandePendingDelete(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteDemande(demandePendingDelete.id);
+                  setDemandePendingDelete(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Supprimer définitivement
+              </button>
+            </div>
           </div>
         </div>
       )}

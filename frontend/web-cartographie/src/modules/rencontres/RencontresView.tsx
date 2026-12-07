@@ -6,7 +6,8 @@ import {
   RencontreDureePresence, 
   UserRole, 
   AppUser, 
-  Member 
+  Member,
+  CustomZone
 } from '@shared/types';
 import { RencontreService } from '../../services/rencontreService';
 import { RencontreFormModal } from './RencontreFormModal';
@@ -51,6 +52,8 @@ interface RencontresViewProps {
   userRole: UserRole;
   currentUser?: AppUser | null;
   members: Member[];
+  customZones?: CustomZone[];
+  users?: AppUser[];
   onShowToast: (message: string) => void;
   onOpenPublicSurvey?: (rencontreId?: string) => void;
   onSelectMember?: (member: Member) => void;
@@ -62,6 +65,8 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
   userRole,
   currentUser,
   members,
+  customZones,
+  users,
   onShowToast,
   onOpenPublicSurvey,
   onSelectMember
@@ -123,6 +128,69 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
     };
   }, [currentRencontre?.id]);
 
+  // Sync customZones & users fallback from localStorage if not passed or updated
+  const [storedZones, setStoredZones] = useState<CustomZone[]>(() => {
+    try {
+      const raw = localStorage.getItem('mbok_de_france_custom_zones_v1');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return [];
+  });
+  const [storedUsers, setStoredUsers] = useState<AppUser[]>(() => {
+    try {
+      const raw = localStorage.getItem('mbok_de_france_users_v1');
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return [];
+  });
+
+  useEffect(() => {
+    const syncAdminConfig = () => {
+      try {
+        const zRaw = localStorage.getItem('mbok_de_france_custom_zones_v1');
+        if (zRaw) setStoredZones(JSON.parse(zRaw));
+      } catch {}
+      try {
+        const uRaw = localStorage.getItem('mbok_de_france_users_v1');
+        if (uRaw) setStoredUsers(JSON.parse(uRaw));
+      } catch {}
+    };
+    window.addEventListener('mbok_zones_updated', syncAdminConfig);
+    window.addEventListener('mbok_users_updated', syncAdminConfig);
+    window.addEventListener('storage', syncAdminConfig);
+    return () => {
+      window.removeEventListener('mbok_zones_updated', syncAdminConfig);
+      window.removeEventListener('mbok_users_updated', syncAdminConfig);
+      window.removeEventListener('storage', syncAdminConfig);
+    };
+  }, []);
+
+  const effectiveZones = customZones && customZones.length > 0 ? customZones : storedZones;
+  const effectiveUsers = users && users.length > 0 ? users : storedUsers;
+
+  const availableZoneNames = useMemo(() => {
+    const names = new Set<string>(FRENCH_ZONES);
+    effectiveZones.forEach((z) => {
+      if (z.name?.trim()) names.add(z.name.trim());
+    });
+    responses.forEach((r) => {
+      if (r.zone?.trim()) names.add(r.zone.trim());
+    });
+    return Array.from(names);
+  }, [effectiveZones, responses]);
+
+  // Responses enriched automatically with the referent configured by Super Admin for their zone
+  const resolvedResponses = useMemo(() => {
+    return responses.map((r) => {
+      const resolvedRef = RencontreService.resolveReferentForZone(r.zone, effectiveZones, effectiveUsers);
+      return {
+        ...r,
+        resolvedReferentName: resolvedRef || 'Aucun référent attribué',
+        isReferentAssigned: Boolean(resolvedRef)
+      };
+    });
+  }, [responses, effectiveZones, effectiveUsers]);
+
   // Computed Stats
   const stats = useMemo(() => {
     if (!currentRencontre?.id) {
@@ -149,19 +217,20 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
         }
       };
     }
-    return RencontreService.getRencontreStats(currentRencontre.id);
-  }, [currentRencontre?.id, responses]);
+    return RencontreService.getRencontreStats(currentRencontre.id, effectiveZones, effectiveUsers);
+  }, [currentRencontre?.id, responses, effectiveZones, effectiveUsers]);
 
   // Filtered Participants
   const filteredResponses = useMemo(() => {
-    return responses.filter((r) => {
+    return resolvedResponses.filter((r) => {
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const matchName = `${r.prenom} ${r.nom}`.toLowerCase().includes(q);
         const matchEmail = r.email ? r.email.toLowerCase().includes(q) : false;
         const matchTel = r.telephone ? r.telephone.includes(q) : false;
         const matchVille = r.ville ? r.ville.toLowerCase().includes(q) : false;
-        if (!matchName && !matchEmail && !matchTel && !matchVille) return false;
+        const matchReferent = r.resolvedReferentName.toLowerCase().includes(q);
+        if (!matchName && !matchEmail && !matchTel && !matchVille && !matchReferent) return false;
       }
 
       if (zoneFilter !== 'ALL' && r.zone !== zoneFilter) return false;
@@ -175,7 +244,7 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
 
       return true;
     });
-  }, [responses, searchTerm, zoneFilter, participationFilter, dureeFilter, aideFilter, domaineFilter]);
+  }, [resolvedResponses, searchTerm, zoneFilter, participationFilter, dureeFilter, aideFilter, domaineFilter]);
 
   // Save/Update Rencontre
   const handleSaveRencontre = (saved: Rencontre) => {
@@ -217,7 +286,7 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
       'Téléphone': r.telephone,
       'Zone': r.zone,
       'Ville': r.ville || '',
-      'Référent': r.referentName || '',
+      'Référent': r.resolvedReferentName,
       'Participation': r.participation === 'OUI' ? 'Oui (Présent)' : r.participation === 'NON' ? 'Non (Absent)' : 'Incertain',
       'Durée de présence': r.dureePresence === 'TROIS_JOURS' ? 'Les 3 jours' : r.dureePresence === 'WEEK_END' ? 'Week-end uniquement' : '',
       'Aide organisation': r.aideOrganisation ? 'Oui' : 'Non',
@@ -241,7 +310,7 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
       'Téléphone': r.telephone,
       'Zone': r.zone,
       'Ville': r.ville || '',
-      'Référent': r.referentName || '',
+      'Référent': r.resolvedReferentName,
       'Participation': r.participation === 'OUI' ? 'Oui' : r.participation === 'NON' ? 'Non' : 'Incertain',
       'Durée': r.dureePresence === 'TROIS_JOURS' ? '3 jours' : r.dureePresence === 'WEEK_END' ? 'Week-end' : '',
       'Aide': r.aideOrganisation ? 'Oui' : 'Non',
@@ -294,7 +363,7 @@ Le Bureau Mbok de France (MDF)`;
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider">
-                🕌 Rencontres & Sondages
+                🕌 MDF Connect – Rencontres
               </span>
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                 currentRencontre.statut === 'SONDAGE_OUVERT'
@@ -358,7 +427,7 @@ Le Bureau Mbok de France (MDF)`;
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Ouvrir le sondage membre</span>
+              <span>Ouvrir MDF Connect – Rencontres</span>
             </button>
 
             {/* QR Code */}
@@ -833,6 +902,7 @@ Le Bureau Mbok de France (MDF)`;
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                 {stats.zoneStats.map((z) => {
                   const pct = stats.ouiCount > 0 ? Math.round((z.participants / stats.ouiCount) * 100) : 0;
+                  const zoneRef = RencontreService.resolveReferentForZone(z.zone, effectiveZones, effectiveUsers);
                   return (
                     <div 
                       key={z.zone} 
@@ -844,9 +914,14 @@ Le Bureau Mbok de France (MDF)`;
                       title={`Filtrer les participants de la zone ${z.zone}`}
                     >
                       <div className="flex items-center justify-between font-bold text-xs mb-1.5">
-                        <span className="text-slate-900 group-hover:text-emerald-950 font-extrabold flex items-center gap-1.5">
-                          <span>{z.zone}</span>
-                        </span>
+                        <div className="flex flex-col">
+                          <span className="text-slate-900 group-hover:text-emerald-950 font-extrabold flex items-center gap-1.5">
+                            <span>{z.zone}</span>
+                          </span>
+                          <span className="text-[10px] font-semibold text-slate-500">
+                            {zoneRef ? `Réf. : ${zoneRef}` : 'Aucun référent attribué'}
+                          </span>
+                        </div>
                         <div className="flex items-center gap-2">
                           <span className="text-emerald-900 font-black">
                             {z.participants} <span className="text-[10px] font-semibold text-slate-500">confirmés</span>
@@ -901,7 +976,7 @@ Le Bureau Mbok de France (MDF)`;
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Rechercher par nom, email, ville..."
+                  placeholder="Rechercher par nom, email, ville, référent..."
                   className="w-full pl-9 pr-3 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs font-medium outline-none"
                 />
               </div>
@@ -914,7 +989,7 @@ Le Bureau Mbok de France (MDF)`;
                   className="w-full px-2.5 py-2 bg-slate-50 rounded-xl border border-slate-200 text-xs font-bold outline-none"
                 >
                   <option value="ALL">Toutes les zones</option>
-                  {FRENCH_ZONES.map(z => <option key={z} value={z}>{z}</option>)}
+                  {availableZoneNames.map(z => <option key={z} value={z}>{z}</option>)}
                 </select>
               </div>
 
@@ -1029,10 +1104,19 @@ Le Bureau Mbok de France (MDF)`;
                           <div className="text-slate-500 font-mono">{r.telephone || '-'}</div>
                         </td>
 
-                        {/* Zone */}
+                        {/* Zone & Référent */}
                         <td className="px-4 py-3">
                           <div className="font-bold text-slate-800">{r.zone}</div>
-                          <div className="text-[11px] text-slate-500">{r.referentName || 'Bureau MDF'}</div>
+                          {r.isReferentAssigned ? (
+                            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 mt-0.5">
+                              <UserCheck className="w-3 h-3 shrink-0" />
+                              <span>{r.resolvedReferentName}</span>
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-slate-400 italic mt-0.5">
+                              Aucun référent attribué
+                            </div>
+                          )}
                         </td>
 
                         {/* Participation Badge */}

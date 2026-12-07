@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Mandat, 
   MandatRealisation, 
@@ -21,6 +21,7 @@ import {
   FileText, 
   FileCheck, 
   AlertCircle, 
+  AlertTriangle,
   Download, 
   Search, 
   Filter, 
@@ -37,7 +38,8 @@ import {
   ShieldCheck,
   Eye,
   Paperclip,
-  CheckCircle
+  CheckCircle,
+  X
 } from 'lucide-react';
 import { MandatFormModal } from './MandatFormModal';
 import { RealisationFormModal } from './RealisationFormModal';
@@ -81,12 +83,35 @@ export const MandatsView: React.FC<MandatsViewProps> = ({
   const [isBilanModalOpen, setIsBilanModalOpen] = useState(false);
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
   const [selectedRealisationForDoc, setSelectedRealisationForDoc] = useState<MandatRealisation | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    type: 'mandat' | 'realisation' | 'mandat_doc' | 'realisation_doc';
+    id: string;
+    parentId?: string;
+    label: string;
+  } | null>(null);
 
   // Sync with service updates
   const reloadMandats = () => {
     const list = MandatService.getMandats();
     setMandats(list);
   };
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      setMandats(MandatService.getMandats());
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'mbok_de_france_mandats_v1') {
+        setMandats(MandatService.getMandats());
+      }
+    };
+    window.addEventListener('mbok_mandats_updated', handleUpdate);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('mbok_mandats_updated', handleUpdate);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   const currentMandat = useMemo(() => {
     return mandats.find((m) => m.id === selectedMandatId) || mandats[0];
@@ -133,15 +158,7 @@ export const MandatsView: React.FC<MandatsViewProps> = ({
   };
 
   const handleDeleteMandat = (id: string, intitule: string) => {
-    if (confirm(`Êtes-vous certain de vouloir supprimer le mandat "${intitule}" et l'ensemble de ses réalisations ?`)) {
-      const updated = MandatService.deleteMandat(id);
-      setMandats(updated);
-      if (selectedMandatId === id) {
-        setSelectedMandatId(updated[0]?.id || '');
-      }
-      onShowToast(`Mandat "${intitule}" supprimé.`);
-      onLogAudit('system', 'Suppression mandat', `Suppression du mandat ${intitule}`, 'warning');
-    }
+    setPendingDelete({ type: 'mandat', id, label: `le mandat "${intitule}" et l'ensemble de ses réalisations` });
   };
 
   // Handlers for Realisations
@@ -162,11 +179,7 @@ export const MandatsView: React.FC<MandatsViewProps> = ({
 
   const handleDeleteRealisation = (realId: string, titre: string) => {
     if (!currentMandat) return;
-    if (confirm(`Supprimer la réalisation "${titre}" ?`)) {
-      const updated = MandatService.deleteRealisation(currentMandat.id, realId);
-      setMandats(updated);
-      onShowToast('Réalisation supprimée.');
-    }
+    setPendingDelete({ type: 'realisation', id: realId, label: `la réalisation "${titre}"` });
   };
 
   const handleUpdateRealisationStatus = (realId: string, newStatus: RealisationStatus) => {
@@ -187,11 +200,39 @@ export const MandatsView: React.FC<MandatsViewProps> = ({
 
   const handleDeleteMandatDoc = (docId: string, name: string) => {
     if (!currentMandat) return;
-    if (confirm(`Retirer le document "${name}" du mandat ?`)) {
-      const updated = MandatService.deleteDocumentFromMandat(currentMandat.id, docId);
+    setPendingDelete({ type: 'mandat_doc', id: docId, label: `le document "${name}"` });
+  };
+
+  const handleDeleteRealisationDoc = (realId: string, docId: string, name: string) => {
+    if (!currentMandat) return;
+    setPendingDelete({ type: 'realisation_doc', id: docId, parentId: realId, label: `la pièce jointe "${name}"` });
+  };
+
+  const confirmPendingDelete = () => {
+    if (!pendingDelete) return;
+    if (pendingDelete.type === 'mandat') {
+      const updated = MandatService.deleteMandat(pendingDelete.id);
       setMandats(updated);
-      onShowToast('Document retiré.');
+      if (selectedMandatId === pendingDelete.id) {
+        setSelectedMandatId(updated[0]?.id || '');
+      }
+      onShowToast('Mandat supprimé définitivement.');
+      onLogAudit('system', 'Suppression mandat', `Suppression de ${pendingDelete.label}`, 'warning');
+    } else if (pendingDelete.type === 'realisation' && currentMandat) {
+      const updated = MandatService.deleteRealisation(currentMandat.id, pendingDelete.id);
+      setMandats(updated);
+      onShowToast('Réalisation supprimée définitivement.');
+    } else if (pendingDelete.type === 'mandat_doc' && currentMandat) {
+      const updated = MandatService.deleteDocumentFromMandat(currentMandat.id, pendingDelete.id);
+      setMandats(updated);
+      onShowToast('Document supprimé définitivement.');
+      onLogAudit('system', 'Suppression document mandat', `Suppression de ${pendingDelete.label}`, 'warning');
+    } else if (pendingDelete.type === 'realisation_doc' && currentMandat && pendingDelete.parentId) {
+      const updated = MandatService.deleteDocumentFromRealisation(currentMandat.id, pendingDelete.parentId, pendingDelete.id);
+      setMandats(updated);
+      onShowToast('Pièce jointe supprimée définitivement.');
     }
+    setPendingDelete(null);
   };
 
   // Status Helpers
@@ -669,6 +710,16 @@ export const MandatsView: React.FC<MandatsViewProps> = ({
                                 <span key={d.id} className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] bg-slate-100 text-slate-700 border border-slate-200">
                                   <Paperclip className="w-3 h-3 text-slate-500" />
                                   <span className="truncate max-w-[150px]">{d.name}</span>
+                                  {userRole === 'admin' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteRealisationDoc(real.id, d.id, d.name)}
+                                      className="ml-0.5 text-slate-400 hover:text-rose-600 transition-colors"
+                                      title="Supprimer définitivement ce fichier"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
                                 </span>
                               ))}
                             </div>
@@ -962,6 +1013,50 @@ export const MandatsView: React.FC<MandatsViewProps> = ({
           onClose={() => setIsDocModalOpen(false)}
           onSave={handleAddMandatDoc}
         />
+      )}
+
+      {pendingDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl shadow-2xl border border-rose-200 w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-bold text-slate-900 font-['Outfit']">
+                  Confirmer la suppression
+                </h3>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Voulez-vous supprimer définitivement <strong className="text-slate-900">{pendingDelete.label}</strong> ? Cette action est irréversible.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="text-slate-400 hover:text-slate-700 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={confirmPendingDelete}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Supprimer définitivement
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

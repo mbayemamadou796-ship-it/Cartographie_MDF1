@@ -9,6 +9,8 @@ interface LogoMbokProps {
   logoUrl?: string;
   editable?: boolean;
   onEditClick?: () => void;
+  appTitle?: string;
+  badgeLabel?: string;
   associationName?: string;
   tagline?: string;
 }
@@ -21,30 +23,42 @@ export const LogoMbok: React.FC<LogoMbokProps> = ({
   logoUrl,
   editable = false,
   onEditClick,
+  appTitle = 'MDF Connect',
+  badgeLabel,
   associationName = 'Mbok de France',
-  tagline = 'au service de la fraternité !'
+  tagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.'
 }) => {
   const dimensions = {
     sm: { container: 'w-12 h-12', title: 'text-base', motto: 'text-[11px]', camera: 'w-4 h-4' },
-    md: { container: 'w-16 h-16 sm:w-20 sm:h-20', title: 'text-xl sm:text-2xl', motto: 'text-xs sm:text-sm', camera: 'w-5 h-5' },
-    lg: { container: 'w-24 h-24 sm:w-28 sm:h-28', title: 'text-2xl sm:text-3xl', motto: 'text-sm sm:text-base', camera: 'w-6 h-6' },
-    xl: { container: 'w-36 h-36 sm:w-40 sm:h-40', title: 'text-3xl sm:text-4xl', motto: 'text-base sm:text-lg', camera: 'w-7 h-7' }
+    md: { container: 'w-14 h-14 sm:w-16 sm:h-16', title: 'text-lg sm:text-xl', motto: 'text-[11px] sm:text-xs', camera: 'w-5 h-5' },
+    lg: { container: 'w-24 h-24 sm:w-28 sm:h-28', title: 'text-2xl sm:text-3xl', motto: 'text-xs sm:text-sm', camera: 'w-6 h-6' },
+    xl: { container: 'w-36 h-36 sm:w-40 sm:h-40', title: 'text-3xl sm:text-4xl', motto: 'text-sm sm:text-base', camera: 'w-7 h-7' }
   }[size];
 
-  // Render title with styled "de France"
+  const effectiveBadge = badgeLabel || associationName;
+
+  // Render title with styled accent
   const renderTitle = () => {
-    if (associationName === 'Mbok de France') {
+    const cleanTitle = appTitle.trim();
+    if (cleanTitle === 'MDF Connect') {
+      return (
+        <>
+          MDF <span className="text-[#3fb222]">Connect</span>
+        </>
+      );
+    }
+    if (cleanTitle === 'Mbok de France') {
       return (
         <>
           Mbok <span className="text-[#3fb222]">de France</span>
         </>
       );
     }
-    return associationName;
+    return cleanTitle;
   };
 
   return (
-    <div className={`flex items-center gap-3.5 ${className}`}>
+    <div className={`flex items-center gap-3 min-w-0 ${className}`}>
       {/* Emblem Badge Container */}
       <div
         onClick={onEditClick}
@@ -125,20 +139,22 @@ export const LogoMbok: React.FC<LogoMbokProps> = ({
 
       {/* Brand Title & Motto beside Logo */}
       {showText && (
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2">
-            <h1 className={`font-extrabold tracking-tight text-emerald-950 ${dimensions.title} font-['Outfit']`}>
+        <div className="flex flex-col min-w-0">
+          <div className="flex items-center gap-2 flex-nowrap">
+            <h1 className={`font-extrabold tracking-tight text-emerald-950 whitespace-nowrap ${dimensions.title} font-['Outfit']`}>
               {renderTitle()}
             </h1>
-            {showBadge && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#3fb222]/15 text-[#2b7e16] border border-[#3fb222]/30 shadow-xs hidden sm:inline-flex">
-                Annuaire & Carte
+            {showBadge && effectiveBadge && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#3fb222]/15 text-[#2b7e16] border border-[#3fb222]/30 shadow-xs whitespace-nowrap shrink-0 hidden sm:inline-flex">
+                {effectiveBadge}
               </span>
             )}
           </div>
-          <p className={`text-[#2f6e18] font-bold italic font-['Kalam',cursive] tracking-wide ${dimensions.motto}`}>
-            {tagline}
-          </p>
+          {tagline && (
+            <p className={`text-emerald-800/90 font-medium leading-snug truncate max-w-[260px] md:max-w-[320px] xl:max-w-md ${dimensions.motto}`}>
+              {tagline}
+            </p>
+          )}
         </div>
       )}
     </div>

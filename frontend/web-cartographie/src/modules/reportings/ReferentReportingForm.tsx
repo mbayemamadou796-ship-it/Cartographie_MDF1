@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { WeeklyReport, AppUser, CustomZone, ReportingType, ReportingPriority, ReportAttachment, ReportingStatus } from '@shared/types';
+import { WeeklyReport, AppUser, CustomZone, ReportingType, ReportingPriority, ReportAttachment, ReportingStatus, Member } from '@shared/types';
 import { 
   Send, CheckCircle2, AlertCircle, Calendar, 
   MapPin, User, Mail, MessageSquare, History, Sparkles,
@@ -15,6 +15,7 @@ import { saveAttachmentToDB, downloadAttachment } from '../../utils/attachmentSt
 interface ReferentReportingFormProps {
   currentUser: AppUser | null;
   customZones: CustomZone[];
+  members?: Member[];
   myReports: WeeklyReport[];
   onSubmitReport: (reportData: Omit<WeeklyReport, 'id' | 'createdAt' | 'status'>) => void;
   onOpenReportDetail: (report: WeeklyReport) => void;
@@ -27,13 +28,16 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
   onSubmitReport,
   onOpenReportDetail
 }) => {
-  // Compute default previous Monday
-  const getDefaultMonday = () => {
-    const d = new Date();
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1); // adjust when day is sunday
-    const monday = new Date(d.setDate(diff));
-    return monday.toISOString().slice(0, 10);
+  // Compute default current YYYY-MM and YYYY-MM-DD
+  const getDefaultMonth = () => new Date().toISOString().slice(0, 7);
+  const getDefaultDate = () => new Date().toISOString().slice(0, 10);
+
+  const formatMonthLabel = (dateOrMonth?: string) => {
+    if (!dateOrMonth) return 'Mois en cours';
+    const d = new Date(dateOrMonth.length === 7 ? `${dateOrMonth}-01` : dateOrMonth);
+    if (isNaN(d.getTime())) return dateOrMonth;
+    const raw = d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
   };
 
   // Form State
@@ -56,7 +60,8 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
     return customZones.length > 0 ? customZones[0].name : 'Bretagne';
   });
 
-  const [semaineLundi, setSemaineLundi] = useState(getDefaultMonday());
+  const [bilanMonth, setBilanMonth] = useState(getDefaultMonth());
+  const [semaineLundi, setSemaineLundi] = useState(getDefaultDate());
   const [nouveauxContactes, setNouveauxContactes] = useState('');
   const [situationsPrioritaires, setSituationsPrioritaires] = useState('');
   const [activitesLocales, setActivitesLocales] = useState('');
@@ -67,9 +72,22 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'form' | 'history'>('form');
   const [historyStatusFilter, setHistoryStatusFilter] = useState<'ALL' | ReportingStatus>('ALL');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState<'ALL' | ReportingType>('ALL');
+
+  // Check if a monthly report already exists for the selected zone & month
+  const existingMonthlyReportForMonth = useMemo(() => {
+    return myReports.find((r) => {
+      if ((r.type || 'PERIODIQUE') !== 'PERIODIQUE') return false;
+      if (r.zone?.toLowerCase() !== selectedZone.toLowerCase()) return false;
+      const key = (r.semaineLundi || r.createdAt || '').slice(0, 7);
+      return key === bilanMonth;
+    });
+  }, [myReports, selectedZone, bilanMonth]);
 
   // Counts for Referent's reports
   const myTotalCount = myReports.length;
+  const myMensuelsCount = myReports.filter(r => (r.type || 'PERIODIQUE') === 'PERIODIQUE').length;
+  const myPonctuelsCount = myReports.filter(r => r.type === 'PONCTUEL').length;
   const myNewCount = myReports.filter(r => r.status === 'NOUVEAU').length;
   const myEnCoursCount = myReports.filter(r => r.status === 'EN_COURS').length;
   const myTraiteCount = myReports.filter(r => r.status === 'TRAITE').length;
@@ -78,9 +96,10 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
   const filteredMyReports = useMemo(() => {
     return myReports.filter(r => {
       if (historyStatusFilter !== 'ALL' && r.status !== historyStatusFilter) return false;
+      if (historyTypeFilter !== 'ALL' && (r.type || 'PERIODIQUE') !== historyTypeFilter) return false;
       return true;
     });
-  }, [myReports, historyStatusFilter]);
+  }, [myReports, historyStatusFilter, historyTypeFilter]);
 
   // Update defaults when user changes
   useEffect(() => {
@@ -155,7 +174,8 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
     setSujet('');
     setPriority('NORMAL');
     setPiecesJointes([]);
-    setSemaineLundi(getDefaultMonday());
+    setBilanMonth(getDefaultMonth());
+    setSemaineLundi(getDefaultDate());
     setNouveauxContactes('');
     setSituationsPrioritaires('');
     setActivitesLocales('');
@@ -174,13 +194,20 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
     }
 
     if (reportingType === 'PONCTUEL' && !sujet.trim()) {
-      alert('Veuillez renseigner le sujet de votre remontée ponctuelle.');
+      alert('Veuillez renseigner le sujet de votre demande ponctuelle.');
       return;
     }
 
     const matchedZone = customZones.find(
       (z) => z.name.toLowerCase() === selectedZone.toLowerCase()
     );
+
+    const referenceDate =
+      reportingType === 'PERIODIQUE'
+        ? `${bilanMonth || getDefaultMonth()}-01`
+        : semaineLundi || getDefaultDate();
+
+    const defaultMonthlySubject = `Bilan mensuel — ${formatMonthLabel(bilanMonth)} (${selectedZone})`;
 
     onSubmitReport({
       referentId: currentUser?.id || `ref-${Date.now()}`,
@@ -189,9 +216,9 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
       telephone: (currentUser as any)?.telephone || '',
       zone: selectedZone,
       zoneId: matchedZone?.id,
-      semaineLundi: semaineLundi || getDefaultMonday(),
+      semaineLundi: referenceDate,
       type: reportingType,
-      sujet: sujet.trim() || undefined,
+      sujet: sujet.trim() || (reportingType === 'PERIODIQUE' ? defaultMonthlySubject : undefined),
       priority,
       piecesJointes: piecesJointes.length > 0 ? piecesJointes : undefined,
       lastActivityAt: new Date().toISOString(),
@@ -450,21 +477,21 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
           <form onSubmit={handleSubmit} className="space-y-5">
             
             {/* If Remontée Ponctuelle: Sujet & Objectif */}
-            {reportingType === 'PONCTUEL' && (
+            {reportingType === 'PONCTUEL' ? (
               <div className="bg-white rounded-3xl p-6 border-2 border-purple-300 shadow-sm space-y-4">
                 <div className="border-b border-purple-100 pb-2 flex items-center justify-between">
                   <h3 className="text-sm font-bold text-purple-950 uppercase tracking-wider flex items-center gap-2">
                     <Zap className="w-4 h-4 text-purple-600" />
-                    <span>Objet de la Remontée Ponctuelle</span>
+                    <span>Objet de la Demande Ponctuelle</span>
                   </h3>
                   <span className="text-[11px] font-black bg-purple-100 text-purple-900 px-2.5 py-0.5 rounded-full">
-                    Ponctuel
+                    Cas Ponctuel
                   </span>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700">
-                    Sujet de l'intervention / Problème <span className="text-red-500">*</span>
+                    Sujet du cas / de l'intervention <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -475,6 +502,50 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                     className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-200/50 outline-none transition-all"
                   />
                 </div>
+              </div>
+            ) : (
+              <div className="bg-white rounded-3xl p-6 border-2 border-blue-200 shadow-sm space-y-4">
+                <div className="border-b border-blue-100 pb-2 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-blue-950 uppercase tracking-wider flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-blue-600" />
+                    <span>Période & Titre du Bilan Mensuel</span>
+                  </h3>
+                  <span className="text-[11px] font-black bg-blue-100 text-blue-900 px-2.5 py-0.5 rounded-full">
+                    Reporting Mensuel
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Titre du bilan mensuel <span className="text-xs font-normal text-slate-500">(optionnel — généré automatiquement si vide)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={sujet}
+                    onChange={(e) => setSujet(e.target.value)}
+                    placeholder={`Bilan mensuel — ${formatMonthLabel(bilanMonth)} (${selectedZone})`}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-200/50 outline-none transition-all"
+                  />
+                </div>
+
+                {existingMonthlyReportForMonth ? (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-2 text-xs text-emerald-900">
+                    <span className="font-semibold">
+                      Un bilan mensuel a déjà été transmis pour <strong>{selectedZone}</strong> ({formatMonthLabel(bilanMonth)}). Vous pouvez soumettre un complément si besoin.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenReportDetail(existingMonthlyReportForMonth)}
+                      className="px-2.5 py-1 bg-white border border-emerald-300 rounded-xl font-bold text-emerald-800 hover:bg-emerald-100 shrink-0 cursor-pointer"
+                    >
+                      Voir le bilan
+                    </button>
+                  </div>
+                ) : (
+                  <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3 text-xs text-blue-900 font-medium">
+                    Aucun bilan mensuel encore enregistré pour <strong>{selectedZone}</strong> sur <strong>{formatMonthLabel(bilanMonth)}</strong>.
+                  </div>
+                )}
               </div>
             )}
 
@@ -538,18 +609,28 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                   </select>
                 </div>
 
-                {/* Date */}
+                {/* Date / Mois */}
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700">
-                    {reportingType === 'PONCTUEL' ? 'Date de la demande / signalement' : 'Mois / Date de référence du bilan'} <span className="text-red-500">*</span>
+                    {reportingType === 'PONCTUEL' ? 'Date de la demande / signalement' : 'Mois concerné par le bilan'} <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="date"
-                    required
-                    value={semaineLundi}
-                    onChange={(e) => setSemaineLundi(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200/50 outline-none transition-all cursor-pointer"
-                  />
+                  {reportingType === 'PERIODIQUE' ? (
+                    <input
+                      type="month"
+                      required
+                      value={bilanMonth}
+                      onChange={(e) => setBilanMonth(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200/50 outline-none transition-all cursor-pointer"
+                    />
+                  ) : (
+                    <input
+                      type="date"
+                      required
+                      value={semaineLundi}
+                      onChange={(e) => setSemaineLundi(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 text-xs text-slate-900 font-bold focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200/50 outline-none transition-all cursor-pointer"
+                    />
+                  )}
                 </div>
 
               </div>
@@ -1089,23 +1170,57 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 font-['Outfit']">
-                  Historique de vos remontées & reportings
+                  Historique de vos bilans mensuels & demandes ponctuelles
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {historyStatusFilter !== 'ALL'
-                    ? `Affichage des signalements au statut "${historyStatusFilter}" (${filteredMyReports.length} résultat${filteredMyReports.length > 1 ? 's' : ''})`
-                    : "Retrouvez ici tous les rapports et remontées ponctuelles transmis par vos soins avec l'avancement et les retours du Bureau."}
+                  {historyStatusFilter !== 'ALL' || historyTypeFilter !== 'ALL'
+                    ? `Filtres actifs (${filteredMyReports.length} résultat${filteredMyReports.length > 1 ? 's' : ''})`
+                    : "Retrouvez ici tous vos bilans mensuels de zone et vos demandes ponctuelles avec les retours du Bureau."}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                {historyStatusFilter !== 'ALL' && (
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Type switcher separating Mensuels vs Ponctuels */}
+                <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
                   <button
-                    onClick={() => setHistoryStatusFilter('ALL')}
+                    type="button"
+                    onClick={() => setHistoryTypeFilter('ALL')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      historyTypeFilter === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Tous ({myTotalCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTypeFilter('PERIODIQUE')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      historyTypeFilter === 'PERIODIQUE' ? 'bg-blue-700 text-white shadow-2xs' : 'text-slate-600 hover:text-blue-800'
+                    }`}
+                  >
+                    Mensuels ({myMensuelsCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryTypeFilter('PONCTUEL')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      historyTypeFilter === 'PONCTUEL' ? 'bg-purple-700 text-white shadow-2xs' : 'text-slate-600 hover:text-purple-800'
+                    }`}
+                  >
+                    Cas Ponctuels ({myPonctuelsCount})
+                  </button>
+                </div>
+
+                {(historyStatusFilter !== 'ALL' || historyTypeFilter !== 'ALL') && (
+                  <button
+                    onClick={() => {
+                      setHistoryStatusFilter('ALL');
+                      setHistoryTypeFilter('ALL');
+                    }}
                     className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer transition-all flex items-center gap-1 border border-slate-200"
                   >
                     <X className="w-3 h-3 text-slate-500" />
-                    <span>Réinitialiser filtre</span>
+                    <span>Réinitialiser</span>
                   </button>
                 )}
                 <button
@@ -1113,7 +1228,7 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 shadow-2xs"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Nouveau signalement</span>
+                  <span>Nouveau bilan / cas</span>
                 </button>
               </div>
             </div>
@@ -1121,23 +1236,26 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
             {myReports.length === 0 ? (
               <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-300 space-y-3">
                 <Calendar className="w-10 h-10 text-slate-400 mx-auto" />
-                <p className="text-sm font-semibold text-slate-600">Vous n'avez pas encore envoyé de reporting ou remontée.</p>
+                <p className="text-sm font-semibold text-slate-600">Vous n'avez pas encore envoyé de bilan mensuel ou demande ponctuelle.</p>
                 <button
                   onClick={() => setActiveSubTab('form')}
                   className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 cursor-pointer"
                 >
-                  Remplir mon premier signalement
+                  Remplir mon premier reporting
                 </button>
               </div>
             ) : filteredMyReports.length === 0 ? (
               <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-300 space-y-3">
                 <Calendar className="w-10 h-10 text-slate-400 mx-auto" />
-                <p className="text-sm font-semibold text-slate-600">Aucun signalement ne correspond au filtre sélectionné.</p>
+                <p className="text-sm font-semibold text-slate-600">Aucun dossier ne correspond aux filtres sélectionnés.</p>
                 <button
-                  onClick={() => setHistoryStatusFilter('ALL')}
+                  onClick={() => {
+                    setHistoryStatusFilter('ALL');
+                    setHistoryTypeFilter('ALL');
+                  }}
                   className="px-4 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 cursor-pointer"
                 >
-                  Voir tous mes signalements ({myTotalCount})
+                  Voir tous mes dossiers ({myTotalCount})
                 </button>
               </div>
             ) : (
@@ -1151,13 +1269,13 @@ export const ReferentReportingForm: React.FC<ReferentReportingFormProps> = ({
                     <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
                       <div>
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <ReportTypeBadge type={r.type} size="sm" />
+                          <ReportTypeBadge type={r.type || 'PERIODIQUE'} size="sm" />
                           <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
                             Zone : {r.zone}
                           </span>
                         </div>
                         <h4 className="text-sm font-bold text-slate-900 mt-1.5">
-                          {r.sujet || `Semaine du lundi ${r.semaineLundi}`}
+                          {r.sujet || (r.type === 'PONCTUEL' ? 'Demande ponctuelle' : `Bilan mensuel — ${formatMonthLabel(r.semaineLundi || r.createdAt)}`)}
                         </h4>
                       </div>
 

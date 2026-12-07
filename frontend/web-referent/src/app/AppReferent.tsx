@@ -12,8 +12,6 @@ import { ReportDetailModal } from '../../../web-cartographie/src/modules/reporti
 import { MemberModal } from '../../../web-cartographie/src/components/MemberModal';
 import { ReportingService } from '../../../web-cartographie/src/services/reportingService';
 import { DocumentsView } from '../../../web-cartographie/src/modules/documents/DocumentsView';
-import { RencontresView } from '../../../web-cartographie/src/modules/rencontres/RencontresView';
-import { RencontreService } from '../../../web-cartographie/src/services/rencontreService';
 
 interface AppReferentProps {
   currentUser: AppUser | null;
@@ -111,23 +109,10 @@ export const AppReferent: React.FC<AppReferentProps> = ({
         activeTab={activeTab}
         onTabChange={setActiveTab}
         pendingCount={pendingCount}
-        activeRencontreResponsesCount={RencontreService.getActiveRencontreResponsesCount()}
       />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {activeTab === 'rencontres' && (
-          <RencontresView
-            userRole="referent"
-            currentUser={currentUser}
-            members={zoneMembers}
-            onShowToast={showToast}
-            onOpenPublicSurvey={() => {
-              onSwitchPortal('rencontre');
-            }}
-            onSelectMember={(m) => setSelectedMember(m)}
-          />
-        )}
 
         {activeTab === 'dashboard' && (
           <ReferentDashboardView

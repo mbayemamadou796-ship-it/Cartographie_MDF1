@@ -367,12 +367,15 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
       {/* Top Admin Switch Ribbon */}
       {onSwitchToBureau && (
         <div className="bg-slate-900 text-slate-300 py-1.5 px-4 text-xs">
-          <div className="max-w-6xl mx-auto flex items-center justify-end">
+          <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-emerald-300">
+              MDF Connect – Espace membres
+            </span>
             <button
               onClick={onSwitchToBureau}
               className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1.5 hover:underline cursor-pointer transition-all"
             >
-              <span>Basculer vers la Cartographie / Bureau</span>
+              <span>Basculer vers MDF Connect (Bureau)</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -381,19 +384,27 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
 
       {/* Main Brand Header Banner */}
       <header className="bg-white border-b border-emerald-200 shadow-xs sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 py-3 sm:py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <LogoMbok size="md" showText={true} showBadge={false} logoUrl={effectiveLogoUrl} />
+        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <LogoMbok
+              size="sm"
+              showText={true}
+              showBadge={true}
+              appTitle="MDF Connect"
+              badgeLabel="Espace membres"
+              tagline="Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France."
+              logoUrl={effectiveLogoUrl}
+            />
           </div>
 
           {onSwitchToBureau && (
             <button
               onClick={onSwitchToBureau}
-              className="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-xs rounded-xl border border-emerald-300 shadow-2xs transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-xs rounded-xl border border-emerald-300 shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 ml-auto"
             >
               <span>🗺️</span>
-              <span className="hidden sm:inline">Retour à la Cartographie</span>
-              <span className="sm:hidden">Cartographie</span>
+              <span className="hidden sm:inline">Retour à MDF Connect</span>
+              <span className="sm:hidden">MDF Connect</span>
             </button>
           )}
         </div>
@@ -453,9 +464,12 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
             {/* Intro Header Card */}
             <div className="bg-white rounded-3xl p-6 border border-emerald-200 shadow-sm space-y-4">
               <div className="border-b border-emerald-100 pb-3">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
+                  MDF Connect – Espace membres
+                </span>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 font-['Outfit'] flex items-center gap-2">
                   <UserPlus className="w-6 h-6 text-emerald-600" />
-                  <span>MDF - Refonte Base de Données</span>
+                  <span>Refonte & Mise à jour de la Base des Membres</span>
                 </h1>
               </div>
 
@@ -934,9 +948,9 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 py-6 border-t border-slate-800 text-xs text-center mt-auto">
         <div className="max-w-6xl mx-auto px-4 space-y-1">
-          <p className="font-bold text-slate-300">Mbok de France — Association Nationale</p>
+          <p className="font-bold text-slate-300">MDF Connect – Espace membres • Mbok de France</p>
           <p className="text-[11px] text-slate-500">
-            Plateforme officielle de recensement, gestion et cartographie des membres en France.
+            Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.
           </p>
         </div>
       </footer>

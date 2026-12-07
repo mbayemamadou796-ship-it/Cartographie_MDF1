@@ -68,7 +68,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">
-              Paramètres de l'Application Mbok de France
+              Paramètres de MDF Connect
             </h2>
             <p className="text-xs text-slate-500 font-medium">
               Personnalisez les informations de l'association, le logo / photo de profil et la carte

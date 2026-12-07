@@ -103,13 +103,13 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
         <div className="max-w-2xl mx-auto mb-4 flex items-center justify-between bg-white/90 backdrop-blur-xs px-4 py-2 rounded-xl border border-[#d2dcb8] shadow-2xs text-xs">
           <span className="text-[#3c4043] font-medium flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#80b31d] animate-pulse" />
-            Portail Public Mbok de France
+            MDF Connect – Espace membres
           </span>
           <button
             onClick={onSwitchToBureau}
             className="text-[#618a10] hover:text-[#436109] font-bold flex items-center gap-1 hover:underline transition-all"
           >
-            <span>Accéder à la Cartographie / Bureau</span>
+            <span>Accéder à MDF Connect (Bureau)</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -125,7 +125,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
               <div className="flex items-center gap-3">
                 <LogoMDF size="sm" showText={false} />
                 <h1 className="text-2xl font-normal text-[#202124]">
-                  MDF - Refonte Base de Données
+                  MDF Connect – Espace membres
                 </h1>
               </div>
 
@@ -136,7 +136,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
                     Votre réponse a été enregistrée avec succès.
                   </p>
                   <p>
-                    Merci pour votre contribution au projet de refonte de la base de données Mbok de France.
+                    Merci pour votre contribution à la mise à jour de la base des membres Mbok de France.
                   </p>
                   {submittedDemande && (
                     <p className="text-xs text-[#5f6368] pt-1">
@@ -164,7 +164,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
                     className="text-[#3c4043] hover:text-[#202124] hover:underline flex items-center gap-1.5 ml-auto"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-[#72a118]" />
-                    <span>Espace administration / Cartographie</span>
+                    <span>Espace MDF Connect (Bureau)</span>
                   </button>
                 )}
               </div>
@@ -186,10 +186,10 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
                 <LogoMDF size="lg" showText={false} />
                 <div>
                   <h2 className="text-xl font-bold text-[#202124] tracking-tight">
-                    Mbok de France
+                    MDF Connect – Espace membres
                   </h2>
-                  <p className="text-xs font-semibold text-[#618a10] italic">
-                    au service de la fraternité !
+                  <p className="text-xs font-semibold text-[#618a10]">
+                    Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.
                   </p>
                   <p className="text-[11px] text-[#5f6368] mt-1">
                     Formulaire officiel d'inscription et de mise à jour des membres.
@@ -199,7 +199,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
 
               {/* Title */}
               <h1 className="text-2xl sm:text-3xl font-normal text-[#202124]">
-                MDF - Refonte Base de Données
+                Refonte & Mise à jour de la Base des Membres
               </h1>
 
               {/* Intro Content */}

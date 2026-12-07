@@ -1,12 +1,30 @@
 import { UserRole } from '../types';
 
 export const APP_METADATA = {
-  appName: 'Cartographie MDF',
+  appName: 'MDF Connect',
   associationName: 'Mbok de France',
-  tagline: 'au service de la fraternité !',
+  tagline: 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.',
   version: '1.0.0 MVP',
   contactEmail: 'contact@mbokdefrance.org'
 };
+
+export const MDF_CONNECT_APPS = {
+  main: {
+    title: 'MDF Connect',
+    subtitle: 'Mbok de France',
+    slogan: 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.'
+  },
+  members: {
+    title: 'MDF Connect – Espace membres',
+    shortLabel: 'Espace membres',
+    slogan: 'Refonte, inscription et mise à jour de la base de données des membres de Mbok de France.'
+  },
+  rencontres: {
+    title: 'MDF Connect – Rencontres',
+    shortLabel: 'Rencontres',
+    slogan: 'Sondages de participation et organisation des rencontres de Mbok de France.'
+  }
+} as const;
 
 export const ROLE_LABELS: Record<UserRole, { label: string; badgeClass: string; description: string }> = {
   admin: {
