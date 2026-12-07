@@ -77,20 +77,26 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
   const pendingCount = visibleDemandes.filter(d => d.status === 'EN_ATTENTE').length;
   const rejectedCount = visibleDemandes.filter(d => d.status === 'REFUSEE').length;
 
-  const filteredDemandes = visibleDemandes.filter(d => {
-    const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
-    const matchesType = typeFilter === 'ALL' || d.type === typeFilter;
-    const q = searchQuery.toLowerCase();
-    const matchesSearch = 
-      !q || 
-      d.nom?.toLowerCase().includes(q) ||
-      d.prenom?.toLowerCase().includes(q) ||
-      d.email?.toLowerCase().includes(q) ||
-      d.ville?.toLowerCase().includes(q) ||
-      d.organisation?.toLowerCase().includes(q);
-      
-    return matchesStatus && matchesType && matchesSearch;
-  });
+  const filteredDemandes = visibleDemandes
+    .filter(d => {
+      const matchesStatus = statusFilter === 'ALL' || d.status === statusFilter;
+      const matchesType = typeFilter === 'ALL' || d.type === typeFilter;
+      const q = searchQuery.toLowerCase();
+      const matchesSearch = 
+        !q || 
+        d.nom?.toLowerCase().includes(q) ||
+        d.prenom?.toLowerCase().includes(q) ||
+        d.email?.toLowerCase().includes(q) ||
+        d.ville?.toLowerCase().includes(q) ||
+        d.organisation?.toLowerCase().includes(q);
+        
+      return matchesStatus && matchesType && matchesSearch;
+    })
+    .sort((a, b) => {
+      const tA = new Date(a.updatedAt || a.createdAt).getTime() || 0;
+      const tB = new Date(b.updatedAt || b.createdAt).getTime() || 0;
+      return tB - tA;
+    });
 
   const handleOpenReview = (demande: DemandeMember) => {
     const resolvedZone = inferZoneFromDemande(demande);
@@ -331,6 +337,12 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
                         {isRejected && <XCircle className="w-3 h-3 text-rose-600" />}
                         {isPending ? 'En attente' : isValidated ? 'Validée' : 'Refusée'}
                       </span>
+
+                      {demande.updatedAt && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+                          ↻ Modifiée par le membre le {new Date(demande.updatedAt).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-4 text-xs text-slate-600 flex-wrap pt-0.5">

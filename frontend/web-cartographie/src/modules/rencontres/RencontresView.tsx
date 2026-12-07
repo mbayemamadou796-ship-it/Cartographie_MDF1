@@ -45,7 +45,9 @@ import {
   SlidersHorizontal,
   ChevronRight,
   TrendingUp,
-  ArrowRight
+  ArrowRight,
+  X,
+  RefreshCw
 } from 'lucide-react';
 
 interface RencontresViewProps {
@@ -96,6 +98,21 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [responseToInspect, setResponseToInspect] = useState<RencontreResponse | null>(null);
+  const [editResponseForm, setEditResponseForm] = useState<{
+    nom: string;
+    prenom: string;
+    email: string;
+    telephone: string;
+    zone: string;
+    ville: string;
+    participation: RencontreParticipation;
+    dureePresence: RencontreDureePresence;
+    aideOrganisation: boolean;
+    domainesAide: string[];
+    autrePrecision: string;
+    remarques: string;
+  } | null>(null);
 
   // Filters State for Participants
   const [searchTerm, setSearchTerm] = useState('');
@@ -123,8 +140,10 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
     };
 
     const unsubscribe = RencontreService.subscribe(handleSync);
+    const interval = setInterval(handleSync, 2000);
     return () => {
       unsubscribe();
+      clearInterval(interval);
     };
   }, [currentRencontre?.id]);
 
@@ -220,30 +239,36 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
     return RencontreService.getRencontreStats(currentRencontre.id, effectiveZones, effectiveUsers);
   }, [currentRencontre?.id, responses, effectiveZones, effectiveUsers]);
 
-  // Filtered Participants
+  // Filtered Participants (sorted by most recent activity: updatedAt or dateReponse)
   const filteredResponses = useMemo(() => {
-    return resolvedResponses.filter((r) => {
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const matchName = `${r.prenom} ${r.nom}`.toLowerCase().includes(q);
-        const matchEmail = r.email ? r.email.toLowerCase().includes(q) : false;
-        const matchTel = r.telephone ? r.telephone.includes(q) : false;
-        const matchVille = r.ville ? r.ville.toLowerCase().includes(q) : false;
-        const matchReferent = r.resolvedReferentName.toLowerCase().includes(q);
-        if (!matchName && !matchEmail && !matchTel && !matchVille && !matchReferent) return false;
-      }
+    return resolvedResponses
+      .filter((r) => {
+        if (searchTerm.trim()) {
+          const q = searchTerm.toLowerCase();
+          const matchName = `${r.prenom} ${r.nom}`.toLowerCase().includes(q);
+          const matchEmail = r.email ? r.email.toLowerCase().includes(q) : false;
+          const matchTel = r.telephone ? r.telephone.includes(q) : false;
+          const matchVille = r.ville ? r.ville.toLowerCase().includes(q) : false;
+          const matchReferent = r.resolvedReferentName.toLowerCase().includes(q);
+          if (!matchName && !matchEmail && !matchTel && !matchVille && !matchReferent) return false;
+        }
 
-      if (zoneFilter !== 'ALL' && r.zone !== zoneFilter) return false;
-      if (participationFilter !== 'ALL' && r.participation !== participationFilter) return false;
-      if (dureeFilter !== 'ALL' && r.dureePresence !== dureeFilter) return false;
-      if (aideFilter === 'YES' && !r.aideOrganisation) return false;
-      if (aideFilter === 'NO' && r.aideOrganisation) return false;
-      if (domaineFilter !== 'ALL') {
-        if (!r.domainesAide || !r.domainesAide.includes(domaineFilter)) return false;
-      }
+        if (zoneFilter !== 'ALL' && r.zone !== zoneFilter) return false;
+        if (participationFilter !== 'ALL' && r.participation !== participationFilter) return false;
+        if (dureeFilter !== 'ALL' && r.dureePresence !== dureeFilter) return false;
+        if (aideFilter === 'YES' && !r.aideOrganisation) return false;
+        if (aideFilter === 'NO' && r.aideOrganisation) return false;
+        if (domaineFilter !== 'ALL') {
+          if (!r.domainesAide || !r.domainesAide.includes(domaineFilter)) return false;
+        }
 
-      return true;
-    });
+        return true;
+      })
+      .sort((a, b) => {
+        const timeA = new Date(a.updatedAt || a.dateReponse).getTime() || 0;
+        const timeB = new Date(b.updatedAt || b.dateReponse).getTime() || 0;
+        return timeB - timeA;
+      });
   }, [resolvedResponses, searchTerm, zoneFilter, participationFilter, dureeFilter, aideFilter, domaineFilter]);
 
   // Save/Update Rencontre
@@ -276,6 +301,55 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
     }
   };
 
+  // Open participant response inspect/edit modal
+  const handleOpenResponseModal = (resp: RencontreResponse) => {
+    setResponseToInspect(resp);
+    setEditResponseForm({
+      nom: resp.nom,
+      prenom: resp.prenom,
+      email: resp.email || '',
+      telephone: resp.telephone || '',
+      zone: resp.zone || 'Île-de-France',
+      ville: resp.ville || '',
+      participation: resp.participation,
+      dureePresence: resp.dureePresence || 'TROIS_JOURS',
+      aideOrganisation: resp.aideOrganisation,
+      domainesAide: resp.domainesAide || [],
+      autrePrecision: resp.autrePrecision || '',
+      remarques: resp.remarques || ''
+    });
+  };
+
+  const handleSaveEditedResponse = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!responseToInspect || !editResponseForm) return;
+    const isOui = editResponseForm.participation === 'OUI';
+    const result = RencontreService.submitResponse({
+      id: responseToInspect.id,
+      rencontreId: responseToInspect.rencontreId,
+      memberId: responseToInspect.memberId,
+      nom: editResponseForm.nom.trim(),
+      prenom: editResponseForm.prenom.trim(),
+      email: editResponseForm.email.trim(),
+      telephone: editResponseForm.telephone.trim(),
+      zone: editResponseForm.zone,
+      ville: editResponseForm.ville.trim(),
+      participation: editResponseForm.participation,
+      dureePresence: isOui ? editResponseForm.dureePresence : undefined,
+      aideOrganisation: isOui ? editResponseForm.aideOrganisation : false,
+      domainesAide: isOui && editResponseForm.aideOrganisation ? editResponseForm.domainesAide : [],
+      autrePrecision: isOui && editResponseForm.aideOrganisation && editResponseForm.autrePrecision ? editResponseForm.autrePrecision : undefined,
+      remarques: isOui ? editResponseForm.remarques.trim() : ''
+    });
+
+    if (result.success) {
+      setResponses(RencontreService.getResponses(currentRencontre.id));
+      setResponseToInspect(null);
+      setEditResponseForm(null);
+      onShowToast(`Réponse de ${editResponseForm.prenom} ${editResponseForm.nom} mise à jour.`);
+    }
+  };
+
   // Export Excel
   const handleExportExcel = () => {
     const rows = filteredResponses.map((r, i) => ({
@@ -293,7 +367,8 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
       'Domaines d\'aide': r.domainesAide ? r.domainesAide.join(', ') : '',
       'Précisions autre': r.autrePrecision || '',
       'Remarques': r.remarques || '',
-      'Date de réponse': new Date(r.dateReponse).toLocaleDateString('fr-FR')
+      'Date de réponse': new Date(r.dateReponse).toLocaleDateString('fr-FR'),
+      'Dernière mise à jour': r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('fr-FR') : ''
     }));
 
     exportToExcel(rows, `Participants_${currentRencontre.nom.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}`);
@@ -316,7 +391,8 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
       'Aide': r.aideOrganisation ? 'Oui' : 'Non',
       'Domaines': r.domainesAide ? r.domainesAide.join(';') : '',
       'Précisions': r.autrePrecision || '',
-      'Date': new Date(r.dateReponse).toLocaleDateString('fr-FR')
+      'Date': new Date(r.dateReponse).toLocaleDateString('fr-FR'),
+      'Mise à jour': r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('fr-FR') : ''
     }));
 
     exportToCsv(rows, `Participants_${currentRencontre.nom.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}`);
@@ -1087,15 +1163,29 @@ Le Bureau Mbok de France (MDF)`;
                         
                         {/* Name */}
                         <td className="px-4 py-3">
-                          <div className="font-extrabold text-slate-900 flex items-center gap-2">
+                          <div className="font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
                             <span>{r.prenom} {r.nom}</span>
                             {r.memberId && (
                               <span className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-bold">
                                 MDF
                               </span>
                             )}
+                            {r.updatedAt && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-full font-bold"
+                                title={`Réponse modifiée le ${new Date(r.updatedAt).toLocaleString('fr-FR')}`}
+                              >
+                                <RefreshCw className="w-2.5 h-2.5" />
+                                <span>Mis à jour le {new Date(r.updatedAt).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })}</span>
+                              </span>
+                            )}
                           </div>
-                          <span className="text-[11px] text-slate-400">{r.ville || 'Ville non précisée'}</span>
+                          <span className="text-[11px] text-slate-400 block">{r.ville || 'Ville non précisée'}</span>
+                          {r.remarques && (
+                            <span className="text-[11px] text-slate-500 italic block mt-0.5 line-clamp-1" title={r.remarques}>
+                              « {r.remarques} »
+                            </span>
+                          )}
                         </td>
 
                         {/* Contact */}
@@ -1172,13 +1262,24 @@ Le Bureau Mbok de France (MDF)`;
 
                         {/* Actions */}
                         <td className="px-4 py-3 text-right">
-                          <button
-                            onClick={() => handleDeleteResponse(r.id, `${r.prenom} ${r.nom}`)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                            title="Supprimer la réponse"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenResponseModal(r)}
+                              className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition cursor-pointer"
+                              title="Consulter ou modifier la réponse"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteResponse(r.id, `${r.prenom} ${r.nom}`)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                              title="Supprimer la réponse"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
 
                       </tr>
@@ -1485,6 +1586,169 @@ Le Bureau Mbok de France (MDF)`;
           rencontre={currentRencontre}
           onClose={() => setIsQrModalOpen(false)}
         />
+      )}
+
+      {/* Inspect / Edit Participant Response Modal */}
+      {responseToInspect && editResponseForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200 max-w-xl w-full p-6 my-8 relative">
+            <button
+              type="button"
+              onClick={() => {
+                setResponseToInspect(null);
+                setEditResponseForm(null);
+              }}
+              className="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="mb-4 pb-3 border-b border-slate-100">
+              <h3 className="text-lg font-black text-slate-900 font-['Outfit']">
+                Réponse de {responseToInspect.prenom} {responseToInspect.nom}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Envoyée le {new Date(responseToInspect.dateReponse).toLocaleString('fr-FR')}
+                {responseToInspect.updatedAt ? ` • Mise à jour le ${new Date(responseToInspect.updatedAt).toLocaleString('fr-FR')}` : ''}
+              </p>
+            </div>
+
+            <form onSubmit={handleSaveEditedResponse} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Prénom</label>
+                  <input
+                    type="text"
+                    required
+                    value={editResponseForm.prenom}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, prenom: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Nom</label>
+                  <input
+                    type="text"
+                    required
+                    value={editResponseForm.nom}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, nom: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={editResponseForm.email}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, email: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Téléphone</label>
+                  <input
+                    type="tel"
+                    value={editResponseForm.telephone}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, telephone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Zone</label>
+                  <select
+                    value={editResponseForm.zone}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, zone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-bold"
+                  >
+                    {availableZoneNames.map((z) => (
+                      <option key={z} value={z}>{z}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Ville</label>
+                  <input
+                    type="text"
+                    value={editResponseForm.ville}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, ville: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-600 mb-1">Participation</label>
+                  <select
+                    value={editResponseForm.participation}
+                    onChange={(e) => setEditResponseForm({ ...editResponseForm, participation: e.target.value as RencontreParticipation })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-bold"
+                  >
+                    <option value="OUI">Oui (Présent)</option>
+                    <option value="NON">Non (Absent)</option>
+                    <option value="INCERTAIN">Incertain</option>
+                  </select>
+                </div>
+                {editResponseForm.participation === 'OUI' && (
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">Durée de présence</label>
+                    <select
+                      value={editResponseForm.dureePresence}
+                      onChange={(e) => setEditResponseForm({ ...editResponseForm, dureePresence: e.target.value as RencontreDureePresence })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none font-bold"
+                    >
+                      <option value="TROIS_JOURS">Les 3 jours</option>
+                      <option value="WEEK_END">Week-end uniquement</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {editResponseForm.participation === 'OUI' && (
+                <>
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      id="edit-aide-org"
+                      type="checkbox"
+                      checked={editResponseForm.aideOrganisation}
+                      onChange={(e) => setEditResponseForm({ ...editResponseForm, aideOrganisation: e.target.checked })}
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <label htmlFor="edit-aide-org" className="font-bold text-slate-700 cursor-pointer">
+                      Souhaite aider à l'organisation
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">Remarques</label>
+                    <textarea
+                      rows={2}
+                      value={editResponseForm.remarques}
+                      onChange={(e) => setEditResponseForm({ ...editResponseForm, remarques: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-emerald-500 outline-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResponseToInspect(null);
+                    setEditResponseForm(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                >
+                  Fermer
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold shadow-sm cursor-pointer"
+                >
+                  Enregistrer les modifications
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
     </div>

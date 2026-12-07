@@ -19,7 +19,7 @@ import {
 interface RencontreSurveyFormProps {
   rencontre: Rencontre;
   existingResponseToEdit?: RencontreResponse | null;
-  onSuccess: (response: RencontreResponse) => void;
+  onSuccess: (response: RencontreResponse, isUpdated?: boolean) => void;
   onCancel: () => void;
   onDuplicateFound: (existing: RencontreResponse) => void;
 }
@@ -72,6 +72,9 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
   );
   const [domainesAide, setDomainesAide] = useState<string[]>(
     existingResponseToEdit?.domainesAide || []
+  );
+  const [autrePrecision] = useState<string>(
+    existingResponseToEdit?.autrePrecision || ''
   );
   const [remarques, setRemarques] = useState(
     existingResponseToEdit?.remarques || ''
@@ -131,6 +134,7 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
         dureePresence: isOui ? dureePresence : undefined,
         aideOrganisation: isOui ? aideOrganisation : false,
         domainesAide: (isOui && aideOrganisation) ? domainesAide : [],
+        autrePrecision: (isOui && aideOrganisation && autrePrecision) ? autrePrecision : undefined,
         remarques: isOui ? remarques.trim() : ''
       };
 
@@ -147,7 +151,7 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
       }
 
       if (result.response) {
-        onSuccess(result.response);
+        onSuccess(result.response, Boolean(existingResponseToEdit?.id || result.isUpdated));
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Erreur inattendue.');
@@ -156,7 +160,7 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
     }
   };
 
-  const domainOptions = [
+  const baseDomainOptions = [
     { 
       id: 'Logistique/installation/rangement', 
       label: 'Logistique / installation / rangement', 
@@ -170,6 +174,18 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
       desc: 'Préparation, service des repas et collations' 
     }
   ];
+
+  const domainOptions = React.useMemo(() => {
+    const extras = (existingResponseToEdit?.domainesAide || [])
+      .filter((d) => !baseDomainOptions.some((o) => o.id === d))
+      .map((d) => ({
+        id: d,
+        label: d,
+        icon: PackageCheck,
+        desc: 'Domaine sélectionné précédemment'
+      }));
+    return [...baseDomainOptions, ...extras];
+  }, [existingResponseToEdit]);
 
   return (
     <div className="max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-8 border border-emerald-100 shadow-sm animate-in fade-in duration-200">
@@ -197,6 +213,17 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
           ✍️
         </div>
       </div>
+
+      {existingResponseToEdit && (
+        <div className="bg-blue-50 border border-blue-200 text-blue-900 p-3.5 rounded-2xl text-xs mb-6 flex items-center justify-between gap-2">
+          <div>
+            <span className="font-extrabold block">Modification de votre réponse enregistrée</span>
+            <span className="text-[11px] text-blue-700">
+              Envoyée le {new Date(existingResponseToEdit.dateReponse).toLocaleDateString('fr-FR')} — modifiez vos choix ci-dessous puis renvoyez la mise à jour.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Error Message */}
       {errorMessage && (
@@ -560,7 +587,13 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
             className="py-3.5 px-6 bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white rounded-2xl text-xs sm:text-sm font-black shadow-md shadow-emerald-800/20 flex items-center gap-2 transition active:scale-98 cursor-pointer disabled:opacity-50"
           >
             <Send className="w-4 h-4" />
-            <span>{isSubmitting ? 'Enregistrement...' : 'Enregistrer ma réponse'}</span>
+            <span>
+              {isSubmitting
+                ? 'Enregistrement...'
+                : existingResponseToEdit
+                ? 'Mettre à jour et renvoyer ma réponse'
+                : 'Enregistrer ma réponse'}
+            </span>
           </button>
         </div>
 

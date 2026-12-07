@@ -34,13 +34,16 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
   const [responses, setResponses] = useState<RencontreResponse[]>(() => 
     RencontreService.getResponses(currentRencontre.id)
   );
+  const [myResponse, setMyResponse] = useState<RencontreResponse | null>(() =>
+    RencontreService.getMyResponse(currentRencontre.id)
+  );
 
   // App view state: 'home' | 'survey'
   const [view, setView] = useState<'home' | 'survey'>('home');
 
   // Modals state
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [successResponse, setSuccessResponse] = useState<RencontreResponse | null>(null);
+  const [successResponse, setSuccessResponse] = useState<{ response: RencontreResponse; isUpdated: boolean } | null>(null);
   const [duplicateResponse, setDuplicateResponse] = useState<RencontreResponse | null>(null);
   const [responseToEdit, setResponseToEdit] = useState<RencontreResponse | null>(null);
   const [isCheckResponseModalOpen, setIsCheckResponseModalOpen] = useState(false);
@@ -65,6 +68,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       const active = allR.find(r => r.id === currentRencontre.id) || RencontreService.getActiveRencontre();
       setCurrentRencontre(active);
       setResponses(RencontreService.getResponses(active.id));
+      setMyResponse(RencontreService.getMyResponse(active.id));
     };
 
     const unsubscribe = RencontreService.subscribe(handleSync);
@@ -79,14 +83,29 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSurveySuccess = (resp: RencontreResponse) => {
-    setSuccessResponse(resp);
+  const handleEditSpecificResponse = (resp: RencontreResponse) => {
+    setResponseToEdit(resp);
+    setView('survey');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSurveySuccess = (resp: RencontreResponse, isUpdated = false) => {
+    RencontreService.setMyResponseId(currentRencontre.id, resp.id);
+    setMyResponse(resp);
+    setResponseToEdit(null);
+    setSuccessResponse({ response: resp, isUpdated });
     setResponses(RencontreService.getResponses(currentRencontre.id));
     setView('home');
-    showToast('Votre réponse a été enregistrée avec succès !');
+    showToast(
+      isUpdated
+        ? 'Votre réponse mise à jour a été renvoyée avec succès !'
+        : 'Votre réponse a été enregistrée avec succès !'
+    );
   };
 
   const handleDuplicateFound = (existing: RencontreResponse) => {
+    RencontreService.setMyResponseId(currentRencontre.id, existing.id);
+    setMyResponse(existing);
     setDuplicateResponse(existing);
   };
 
@@ -95,14 +114,16 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       setResponseToEdit(duplicateResponse);
       setDuplicateResponse(null);
       setView('survey');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const handleEditFromSuccess = () => {
     if (successResponse) {
-      setResponseToEdit(successResponse);
+      setResponseToEdit(successResponse.response);
       setSuccessResponse(null);
       setView('survey');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -113,11 +134,14 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
 
     const found = responses.find(r => 
       `${r.prenom} ${r.nom}`.toLowerCase().includes(clean) ||
+      `${r.nom} ${r.prenom}`.toLowerCase().includes(clean) ||
       (r.email && r.email.toLowerCase() === clean) ||
       (r.telephone && r.telephone.replace(/\s+/g, '') === cleanTel)
     );
 
     if (found) {
+      RencontreService.setMyResponseId(currentRencontre.id, found.id);
+      setMyResponse(found);
       setFoundCheckResponse(found);
     } else {
       setFoundCheckResponse('NOT_FOUND');
@@ -154,7 +178,9 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
             rencontre={currentRencontre}
             totalResponsesCount={responses.length}
             participantsCount={participantsCount}
+            myResponse={myResponse}
             onStartSurvey={handleStartSurvey}
+            onEditMyResponse={handleEditSpecificResponse}
             onOpenQrCode={() => setIsQrModalOpen(true)}
             onCheckMyResponse={() => {
               setFoundCheckResponse(null);
@@ -165,10 +191,14 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
           />
         ) : (
           <RencontreSurveyForm
+            key={responseToEdit?.id || 'new-survey'}
             rencontre={currentRencontre}
             existingResponseToEdit={responseToEdit}
             onSuccess={handleSurveySuccess}
-            onCancel={() => setView('home')}
+            onCancel={() => {
+              setResponseToEdit(null);
+              setView('home');
+            }}
             onDuplicateFound={handleDuplicateFound}
           />
         )}
@@ -194,7 +224,8 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       {successResponse && (
         <RencontreSuccessModal
           rencontre={currentRencontre}
-          response={successResponse}
+          response={successResponse.response}
+          isUpdated={successResponse.isUpdated}
           onClose={() => setSuccessResponse(null)}
           onEdit={handleEditFromSuccess}
         />
@@ -222,7 +253,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
             </button>
 
             <h3 className="text-lg font-black text-slate-900 mb-1">
-              Vérifier votre réponse
+              Consulter ou modifier votre réponse
             </h3>
             <p className="text-xs text-slate-500 mb-4">
               Recherchez votre réponse enregistrée pour la {currentRencontre.nom} par nom, email ou téléphone.
@@ -253,16 +284,29 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
             )}
 
             {foundCheckResponse && foundCheckResponse !== 'NOT_FOUND' && (
-              <div className="bg-emerald-50/70 border border-emerald-200 p-4 rounded-2xl text-xs space-y-2 mb-4">
+              <div className="bg-emerald-50/70 border border-emerald-200 p-4 rounded-2xl text-xs space-y-2 mb-2">
                 <div className="flex justify-between font-bold text-slate-900">
                   <span>{foundCheckResponse.prenom} {foundCheckResponse.nom}</span>
                   <span className="text-emerald-800">{foundCheckResponse.participation === 'OUI' ? 'Présent (Oui)' : foundCheckResponse.participation === 'NON' ? 'Absent (Non)' : 'Incertain'}</span>
                 </div>
-                <div className="text-[11px] text-slate-600">
-                  Zone : {foundCheckResponse.zone} {foundCheckResponse.dureePresence ? `• Durée : ${foundCheckResponse.dureePresence === 'TROIS_JOURS' ? '3 jours' : 'Week-end'}` : ''}
+                <div className="text-[11px] text-slate-600 space-y-0.5">
+                  <div>{[foundCheckResponse.email, foundCheckResponse.telephone].filter(Boolean).join(' • ') || '-'}</div>
+                  <div>
+                    Zone : {foundCheckResponse.zone}{foundCheckResponse.ville ? ` (${foundCheckResponse.ville})` : ''}
+                    {foundCheckResponse.dureePresence ? ` • Durée : ${foundCheckResponse.dureePresence === 'TROIS_JOURS' ? '3 jours' : 'Week-end'}` : ''}
+                  </div>
+                  {foundCheckResponse.aideOrganisation && (
+                    <div>
+                      Aide organisation : Oui {foundCheckResponse.domainesAide?.length ? `(${foundCheckResponse.domainesAide.join(', ')})` : ''}
+                    </div>
+                  )}
+                  {foundCheckResponse.remarques && (
+                    <div className="italic text-slate-700">« {foundCheckResponse.remarques} »</div>
+                  )}
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[10px] text-slate-500 pt-1 border-t border-emerald-200/70">
                   Enregistré le {new Date(foundCheckResponse.dateReponse).toLocaleDateString('fr-FR')}
+                  {foundCheckResponse.updatedAt ? ` • Mis à jour le ${new Date(foundCheckResponse.updatedAt).toLocaleDateString('fr-FR')}` : ''}
                 </div>
                 <button
                   type="button"
@@ -270,10 +314,11 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
                     setResponseToEdit(foundCheckResponse);
                     setIsCheckResponseModalOpen(false);
                     setView('survey');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="w-full mt-2 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+                  className="w-full mt-2 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
                 >
-                  Modifier cette réponse
+                  Modifier et renvoyer cette réponse
                 </button>
               </div>
             )}

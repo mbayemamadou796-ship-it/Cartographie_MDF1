@@ -5,6 +5,7 @@ import { Rencontre, RencontreResponse } from '@shared/types';
 interface RencontreSuccessModalProps {
   rencontre: Rencontre;
   response: RencontreResponse;
+  isUpdated?: boolean;
   onClose: () => void;
   onEdit: () => void;
 }
@@ -12,6 +13,7 @@ interface RencontreSuccessModalProps {
 export const RencontreSuccessModal: React.FC<RencontreSuccessModalProps> = ({
   rencontre,
   response,
+  isUpdated = false,
   onClose,
   onEdit
 }) => {
@@ -39,7 +41,7 @@ export const RencontreSuccessModal: React.FC<RencontreSuccessModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-2xl border border-emerald-100 max-w-lg w-full p-6 text-center relative overflow-hidden animate-in zoom-in-95 duration-200">
+      <div className="bg-white rounded-3xl shadow-2xl border border-emerald-100 max-w-lg w-full p-6 text-center relative overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
         
         {/* Top Decorative Sparkle */}
         <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-4 ring-8 ring-emerald-50 shadow-inner">
@@ -51,7 +53,9 @@ export const RencontreSuccessModal: React.FC<RencontreSuccessModalProps> = ({
             بارك الله فيك وجزاك الله خيرا
           </p>
           <h3 className="text-xl sm:text-2xl font-black text-slate-900 font-['Outfit']">
-            Vos informations ont bien été enregistrées.
+            {isUpdated
+              ? 'Votre réponse mise à jour a bien été renvoyée.'
+              : 'Vos informations ont bien été enregistrées.'}
           </h3>
           <p className="text-xs sm:text-sm font-semibold text-emerald-900 bg-emerald-50/80 py-2 px-4 rounded-xl border border-emerald-200 inline-block shadow-2xs">
             Qu’Allah vous récompense pour votre participation.
@@ -64,6 +68,13 @@ export const RencontreSuccessModal: React.FC<RencontreSuccessModalProps> = ({
           <div className="flex items-center justify-between pb-2 border-b border-slate-200">
             <span className="text-slate-500 font-medium">Participant</span>
             <span className="font-bold text-slate-900">{response.prenom} {response.nom}</span>
+          </div>
+
+          <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+            <span className="text-slate-500 font-medium">Coordonnées</span>
+            <span className="font-semibold text-slate-700 text-right">
+              {[response.email, response.telephone].filter(Boolean).join(' • ') || '-'}
+            </span>
           </div>
 
           <div className="flex items-center justify-between pb-2 border-b border-slate-200">
@@ -91,9 +102,16 @@ export const RencontreSuccessModal: React.FC<RencontreSuccessModalProps> = ({
             </div>
           )}
 
+          {response.remarques && (
+            <div className="pb-2 border-b border-slate-200">
+              <span className="text-slate-500 font-medium block mb-0.5">Remarques :</span>
+              <p className="text-slate-700 italic">« {response.remarques} »</p>
+            </div>
+          )}
+
           <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>Date d'enregistrement</span>
-            <span>{new Date(response.dateReponse).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+            <span>{response.updatedAt ? 'Dernière mise à jour' : "Date d'enregistrement"}</span>
+            <span>{new Date(response.updatedAt || response.dateReponse).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
           </div>
 
         </div>

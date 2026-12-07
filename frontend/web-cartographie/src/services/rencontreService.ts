@@ -613,11 +613,43 @@ export class RencontreService {
     return null;
   }
 
+  private static readonly MY_RESPONSE_STORAGE_KEY = 'mbok_de_france_my_rencontre_response_v1';
+
+  /**
+   * Récupère la réponse mémorisée sur ce navigateur pour une rencontre donnée
+   */
+  static getMyResponse(rencontreId: string): RencontreResponse | null {
+    if (typeof window === 'undefined' || !rencontreId) return null;
+    try {
+      const raw = localStorage.getItem(this.MY_RESPONSE_STORAGE_KEY);
+      if (!raw) return null;
+      const map = JSON.parse(raw) as Record<string, string>;
+      const savedId = map?.[rencontreId];
+      if (!savedId) return null;
+      return this.getResponses(rencontreId).find((r) => r.id === savedId) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Mémorise l'identifiant de la réponse du participant sur ce navigateur
+   */
+  static setMyResponseId(rencontreId: string, responseId: string): void {
+    if (typeof window === 'undefined' || !rencontreId || !responseId) return;
+    try {
+      const raw = localStorage.getItem(this.MY_RESPONSE_STORAGE_KEY);
+      const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+      map[rencontreId] = responseId;
+      localStorage.setItem(this.MY_RESPONSE_STORAGE_KEY, JSON.stringify(map));
+    } catch {}
+  }
+
   /**
    * Enregistre une nouvelle réponse ou met à jour une réponse existante
    * Retourne un objet de résultat avec validation anti-doublon
    */
-  static submitResponse(response: Omit<RencontreResponse, 'id' | 'createdAt' | 'dateReponse'> & { id?: string }): { success: boolean; isDuplicate?: boolean; response?: RencontreResponse; error?: string } {
+  static submitResponse(response: Omit<RencontreResponse, 'id' | 'createdAt' | 'dateReponse'> & { id?: string }): { success: boolean; isDuplicate?: boolean; isUpdated?: boolean; response?: RencontreResponse; error?: string } {
     const responses = this.getResponses();
 
     // Check duplicate if no specific id to edit
@@ -636,11 +668,13 @@ export class RencontreService {
     const now = new Date().toISOString();
     const autoReferent = this.resolveReferentForZone(response.zone) || 'Bureau MDF';
     let savedRecord: RencontreResponse;
+    let isUpdated = false;
 
     if (response.id) {
       // Update existing
       const index = responses.findIndex(r => r.id === response.id);
       if (index >= 0) {
+        isUpdated = true;
         savedRecord = {
           ...responses[index],
           ...response,
@@ -671,7 +705,7 @@ export class RencontreService {
     }
 
     this.saveResponses(responses);
-    return { success: true, response: savedRecord };
+    return { success: true, isUpdated, response: savedRecord };
   }
 
   /**
