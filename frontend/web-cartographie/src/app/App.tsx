@@ -1068,84 +1068,101 @@ export default function App() {
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
   // Authentication Handlers
-  const handleLogin = (inputUsername: string, inputPassword: string): boolean => {
-    const normInput = inputUsername.trim().toLowerCase();
+  const handleLogin = (inputUsername: string, inputPassword: string): { success: boolean; error?: string } => {
+    try {
+      const normInput = inputUsername.trim().toLowerCase();
 
-    // 1. Search in users list
-    let matchedUser = users.find((u) => {
-      const normName = u.username ? u.username.toLowerCase() : '';
-      const normEmail = u.email ? u.email.toLowerCase() : '';
-      const normId = u.id ? u.id.toLowerCase() : '';
-      return normName === normInput || normEmail === normInput || normId === normInput;
-    });
+      // 1. Search in users list
+      let matchedUser = users.find((u) => {
+        const normName = u.username ? u.username.toLowerCase() : '';
+        const normEmail = u.email ? u.email.toLowerCase() : '';
+        const normId = u.id ? u.id.toLowerCase() : '';
+        return normName === normInput || normEmail === normInput || normId === normInput;
+      });
 
-    // 2. Fallback check for default MVP accounts if not found by user list
-    if (!matchedUser) {
-      if (normInput === 'admin' && inputPassword === 'admin123') {
-        matchedUser = {
-          id: 'usr-admin',
-          name: 'Administrateur MDF',
-          email: 'admin@mbokdefrance.org',
-          username: 'admin',
-          password: 'admin123',
-          role: 'admin',
-          active: true,
-          lastLogin: 'En ligne'
-        };
-      } else if (normInput === 'utilisateur' && inputPassword === 'utilisateur123') {
-        matchedUser = {
-          id: 'usr-user',
-          name: 'Membre Utilisateur',
-          email: 'utilisateur@mbokdefrance.org',
-          username: 'utilisateur',
-          password: 'utilisateur123',
-          role: 'user',
-          active: true,
-          lastLogin: 'En ligne'
+      // 2. Fallback check for default MVP accounts if not found by user list
+      if (!matchedUser) {
+        if (normInput === 'admin' && inputPassword === 'admin123') {
+          matchedUser = {
+            id: 'usr-admin',
+            name: 'Administrateur MDF',
+            email: 'admin@mbokdefrance.org',
+            username: 'admin',
+            password: 'admin123',
+            role: 'admin',
+            active: true,
+            lastLogin: 'En ligne'
+          };
+        } else if (normInput === 'utilisateur' && inputPassword === 'utilisateur123') {
+          matchedUser = {
+            id: 'usr-user',
+            name: 'Membre Utilisateur',
+            email: 'utilisateur@mbokdefrance.org',
+            username: 'utilisateur',
+            password: 'utilisateur123',
+            role: 'user',
+            active: true,
+            lastLogin: 'En ligne'
+          };
+        }
+      }
+
+      if (!matchedUser) {
+        return {
+          success: false,
+          error: 'Identifiant ou mot de passe incorrect. Veuillez vérifier vos informations.'
         };
       }
+
+      // Check if account active
+      if (!matchedUser.active) {
+        return {
+          success: false,
+          error: 'Ce compte d\'accès est actuellement désactivé. Veuillez contacter l\'administrateur.'
+        };
+      }
+
+      // Check password
+      const expectedPassword = matchedUser.password || (matchedUser.role === 'admin' ? 'admin123' : 'utilisateur123');
+      if (inputPassword !== expectedPassword) {
+        return {
+          success: false,
+          error: 'Identifiant ou mot de passe incorrect. Veuillez vérifier vos informations.'
+        };
+      }
+
+      // Success login
+      const timeStr = 'Aujourd\'hui ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const loggedUser = { ...matchedUser, lastLogin: timeStr };
+
+      setCurrentUser(loggedUser);
+      setUserRole(loggedUser.role);
+
+      // Security reset: Ensure non-admin users start on 'directory' or 'dashboard'
+      const allowedTabs = loggedUser.role === 'admin'
+        ? ['dashboard', 'directory', 'zones', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
+        : ['dashboard', 'directory', 'zones'];
+
+      if (!allowedTabs.includes(activeTab)) {
+        setActiveTab('directory');
+      }
+
+      try {
+        localStorage.setItem(LOCAL_STORAGE_SESSION_KEY, JSON.stringify(loggedUser));
+      } catch {}
+
+      setUsers((prev) =>
+        prev.map((u) => (u.id === loggedUser.id ? { ...u, lastLogin: timeStr } : u))
+      );
+
+      showToast(`Bienvenue ${loggedUser.name} ! Connexion réussie.`);
+      return { success: true };
+    } catch {
+      return {
+        success: false,
+        error: 'Problème de connexion : impossible de vérifier vos identifiants pour le moment. Veuillez réessayer.'
+      };
     }
-
-    if (!matchedUser) return false;
-
-    // Check if account active
-    if (!matchedUser.active) {
-      showToast('Ce compte d\'accès est désactivé. Veuillez contacter l\'administrateur.');
-      return false;
-    }
-
-    // Check password
-    const expectedPassword = matchedUser.password || (matchedUser.role === 'admin' ? 'admin123' : 'utilisateur123');
-    if (inputPassword !== expectedPassword) {
-      return false;
-    }
-
-    // Success login
-    const timeStr = 'Aujourd\'hui ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    const loggedUser = { ...matchedUser, lastLogin: timeStr };
-
-    setCurrentUser(loggedUser);
-    setUserRole(loggedUser.role);
-
-    // Security reset: Ensure non-admin users start on 'directory' or 'dashboard'
-    const allowedTabs = loggedUser.role === 'admin'
-      ? ['dashboard', 'directory', 'zones', 'users', 'quality', 'import_export', 'audit_logs', 'settings']
-      : ['dashboard', 'directory', 'zones'];
-
-    if (!allowedTabs.includes(activeTab)) {
-      setActiveTab('directory');
-    }
-
-    try {
-      localStorage.setItem(LOCAL_STORAGE_SESSION_KEY, JSON.stringify(loggedUser));
-    } catch {}
-
-    setUsers((prev) =>
-      prev.map((u) => (u.id === loggedUser.id ? { ...u, lastLogin: timeStr } : u))
-    );
-
-    showToast(`Bienvenue ${loggedUser.name} ! Connexion réussie.`);
-    return true;
   };
 
   const handleLogout = () => {
