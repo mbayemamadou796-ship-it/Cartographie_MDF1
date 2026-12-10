@@ -80,6 +80,50 @@ export async function getAttachmentUrlFromDB(id: string): Promise<string | undef
 }
 
 /**
+ * Permanently delete a single attachment from memory cache and IndexedDB
+ */
+export async function deleteAttachmentFromDB(id: string): Promise<void> {
+  if (!id) return;
+  memoryAttachmentCache.delete(id);
+
+  try {
+    const db = await openAttachmentDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
+/**
+ * Permanently delete multiple attachments from memory cache and IndexedDB
+ */
+export async function deleteAttachmentsFromDB(ids: string[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  uniqueIds.forEach((id) => memoryAttachmentCache.delete(id));
+
+  try {
+    const db = await openAttachmentDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      uniqueIds.forEach((id) => store.delete(id));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
+/**
  * Safely download an attachment to the user's computer
  */
 export function downloadAttachment(doc: ReportAttachment): void {

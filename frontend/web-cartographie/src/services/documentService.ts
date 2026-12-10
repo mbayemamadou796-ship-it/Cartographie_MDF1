@@ -1,4 +1,5 @@
 import { UsefulDocument, DocumentCategory, DocumentPublishStatus, DocumentVersion } from '../types';
+import { deleteAttachmentsFromDB } from '../utils/attachmentStorage';
 
 const DOCUMENTS_STORAGE_KEY = 'mbok_de_france_useful_docs_v1';
 
@@ -595,7 +596,11 @@ export class DocumentService {
     } catch (e) {
       console.error('Erreur lecture documents utiles', e);
     }
-    return INITIAL_DOCUMENTS;
+    if (localStorage.getItem(DOCUMENTS_INITIALIZED_KEY) === 'true') {
+      return [];
+    }
+    const deletedIds = this.getDeletedIds();
+    return INITIAL_DOCUMENTS.filter((d) => !deletedIds.has(d.id));
   }
 
   static saveDocuments(docs: UsefulDocument[]): void {
@@ -703,8 +708,13 @@ export class DocumentService {
   }
 
   static deleteDocument(id: string): UsefulDocument[] {
+    const currentDocs = this.getDocuments();
+    const target = currentDocs.find((d) => d.id === id);
+    const idsToPurge = [id, ...(target?.versionsHistorique || []).map((v) => v.id)];
+    void deleteAttachmentsFromDB(idsToPurge);
+
     this.markDeletedId(id);
-    const docs = this.getDocuments().filter((d) => d.id !== id);
+    const docs = currentDocs.filter((d) => d.id !== id);
     this.saveDocuments(docs);
     return docs;
   }

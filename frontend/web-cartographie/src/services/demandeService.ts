@@ -236,7 +236,7 @@ export class DemandeService {
 
   static updateDemandeStatus(id: string, status: 'VALIDEE' | 'REFUSEE', validatedBy?: string, rejectionReason?: string): DemandeMember[] {
     if (status === 'VALIDEE') {
-      return this.deleteDemande(id);
+      return this.deleteDemande(id, false);
     }
     const demandes = this.getDemandes();
     const index = demandes.findIndex(d => d.id === id);
@@ -251,10 +251,23 @@ export class DemandeService {
     return demandes;
   }
 
-  static deleteDemande(id: string): DemandeMember[] {
+  static deleteDemande(id: string, clearSnapshot = true): DemandeMember[] {
     this.markRemovedId(id);
     const demandes = this.getDemandes().filter(d => d.id !== id);
     this.saveDemandes(demandes);
+
+    if (clearSnapshot) {
+      try {
+        const raw = localStorage.getItem(MY_LAST_DEMANDE_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw) as DemandeMember;
+          if (saved?.id === id) {
+            localStorage.removeItem(MY_LAST_DEMANDE_KEY);
+          }
+        }
+      } catch {}
+    }
+
     return demandes;
   }
 }

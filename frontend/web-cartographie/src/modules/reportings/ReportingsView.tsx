@@ -14,6 +14,7 @@ interface ReportingsViewProps {
   onSubmitReport: (reportData: Omit<WeeklyReport, 'id' | 'createdAt' | 'status'>) => void;
   onUpdateStatus: (reportId: string, status: ReportingStatus, bureauNotes?: string) => void;
   onDeleteReport: (reportId: string) => void;
+  onDeleteAttachment?: (reportId: string, attachmentId: string) => void;
 }
 
 export const ReportingsView: React.FC<ReportingsViewProps> = ({
@@ -24,7 +25,8 @@ export const ReportingsView: React.FC<ReportingsViewProps> = ({
   userRole,
   onSubmitReport,
   onUpdateStatus,
-  onDeleteReport
+  onDeleteReport,
+  onDeleteAttachment
 }) => {
   const [selectedReport, setSelectedReport] = useState<WeeklyReport | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -140,6 +142,7 @@ export const ReportingsView: React.FC<ReportingsViewProps> = ({
           onDeleteReport(id);
           handleCloseDetail();
         }}
+        onDeleteAttachment={onDeleteAttachment}
       />
 
     </div>

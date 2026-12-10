@@ -2,6 +2,10 @@ import { Rencontre, RencontreResponse, RencontreParticipation, RencontreDureePre
 
 export const LOCAL_STORAGE_RENCONTRES_KEY = 'mbok_de_france_rencontres_v1';
 export const LOCAL_STORAGE_RESPONSES_KEY = 'mbok_de_france_rencontre_responses_v1';
+const RENCONTRES_INITIALIZED_KEY = 'mbok_de_france_rencontres_initialized_v1';
+const RENCONTRES_DELETED_IDS_KEY = 'mbok_de_france_rencontres_deleted_v1';
+const RESPONSES_INITIALIZED_KEY = 'mbok_de_france_rencontre_responses_initialized_v1';
+const RESPONSES_DELETED_IDS_KEY = 'mbok_de_france_rencontre_responses_deleted_v1';
 const LOCAL_STORAGE_ZONES_KEY = 'mbok_de_france_custom_zones_v1';
 const LOCAL_STORAGE_USERS_KEY = 'mbok_de_france_users_v1';
 
@@ -466,27 +470,58 @@ export class RencontreService {
     }
   }
 
+  private static getDeletedSet(key: string): Set<string> {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set(parsed);
+      }
+    } catch {}
+    return new Set();
+  }
+
+  private static markDeletedIds(key: string, ids: string[]): void {
+    if (ids.length === 0) return;
+    try {
+      const set = this.getDeletedSet(key);
+      ids.forEach((id) => set.add(id));
+      localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-500)));
+    } catch {}
+  }
+
   /**
    * Récupère la liste de toutes les rencontres
    */
   static getRencontres(): Rencontre[] {
+    const deletedIds = this.getDeletedSet(RENCONTRES_DELETED_IDS_KEY);
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_RENCONTRES_KEY);
-      if (saved) {
-        const list: Rencontre[] = JSON.parse(saved);
-        // Ensure rencontre-2026 has the latest official intro text
-        const r2026 = list.find(r => r.id === 'rencontre-2026');
-        if (r2026 && (!r2026.messageAccueil || r2026.messageAccueil.includes('Assalamou'))) {
-          r2026.messageAccueil = INITIAL_RENCONTRES[0].messageAccueil;
-          this.saveRencontres(list);
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const list: Rencontre[] = parsed.filter((r) => r && !deletedIds.has(r.id));
+          // Ensure rencontre-2026 has the latest official intro text
+          const r2026 = list.find(r => r.id === 'rencontre-2026');
+          if (r2026 && (!r2026.messageAccueil || r2026.messageAccueil.includes('Assalamou'))) {
+            r2026.messageAccueil = INITIAL_RENCONTRES[0].messageAccueil;
+            this.saveRencontres(list);
+          }
+          return list;
         }
-        return list;
+      }
+      if (localStorage.getItem(RENCONTRES_INITIALIZED_KEY) === 'true') {
+        return [];
       }
     } catch (e) {
       console.error('Erreur lecture rencontres:', e);
     }
-    this.saveRencontres(INITIAL_RENCONTRES);
-    return INITIAL_RENCONTRES;
+    if (localStorage.getItem(RENCONTRES_INITIALIZED_KEY) === 'true') {
+      return [];
+    }
+    const seeded = INITIAL_RENCONTRES.filter((r) => !deletedIds.has(r.id));
+    this.saveRencontres(seeded);
+    return seeded;
   }
 
   /**
@@ -494,7 +529,10 @@ export class RencontreService {
    */
   static saveRencontres(rencontres: Rencontre[]): void {
     try {
-      localStorage.setItem(LOCAL_STORAGE_RENCONTRES_KEY, JSON.stringify(rencontres));
+      const deletedIds = this.getDeletedSet(RENCONTRES_DELETED_IDS_KEY);
+      const cleaned = rencontres.filter((r) => r && !deletedIds.has(r.id));
+      localStorage.setItem(LOCAL_STORAGE_RENCONTRES_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(RENCONTRES_INITIALIZED_KEY, 'true');
       this.notifySync('rencontres');
     } catch (e) {
       console.error('Erreur sauvegarde rencontres:', e);
@@ -504,13 +542,14 @@ export class RencontreService {
   /**
    * Récupère la rencontre active par défaut (ex: Rencontre 2026)
    */
-  static getActiveRencontre(): Rencontre {
+  static getActiveRencontre(): Rencontre | null {
     const list = this.getRencontres();
+    if (list.length === 0) return null;
     const active = list.find(r => r.isDefault && r.statut === 'SONDAGE_OUVERT') 
       || list.find(r => r.statut === 'SONDAGE_OUVERT')
       || list.find(r => r.annee === 2026)
       || list[0];
-    return active || INITIAL_RENCONTRES[0];
+    return active || null;
   }
 
   /**
@@ -544,11 +583,32 @@ export class RencontreService {
   }
 
   /**
-   * Supprime une rencontre
+   * Supprime définitivement une rencontre et toutes ses réponses associées
    */
   static deleteRencontre(id: string): Rencontre[] {
+    this.markDeletedIds(RENCONTRES_DELETED_IDS_KEY, [id]);
     const list = this.getRencontres().filter(r => r.id !== id);
     this.saveRencontres(list);
+
+    // Cascade delete all associated responses permanently
+    const allResponses = this.getResponses();
+    const removedResponseIds = allResponses.filter((r) => r.rencontreId === id).map((r) => r.id);
+    this.markDeletedIds(RESPONSES_DELETED_IDS_KEY, removedResponseIds);
+    const remainingResponses = allResponses.filter((r) => r.rencontreId !== id);
+    this.saveResponses(remainingResponses);
+
+    // Purge saved participant pointer for this rencontre
+    try {
+      const raw = localStorage.getItem(this.MY_RESPONSE_STORAGE_KEY);
+      if (raw) {
+        const map: Record<string, string> = JSON.parse(raw);
+        if (map && id in map) {
+          delete map[id];
+          localStorage.setItem(this.MY_RESPONSE_STORAGE_KEY, JSON.stringify(map));
+        }
+      }
+    } catch {}
+
     return list;
   }
 
@@ -556,19 +616,31 @@ export class RencontreService {
    * Récupère les réponses à un sondage
    */
   static getResponses(rencontreId?: string): RencontreResponse[] {
+    const deletedIds = this.getDeletedSet(RESPONSES_DELETED_IDS_KEY);
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_RESPONSES_KEY);
-      let responses: RencontreResponse[] = saved ? JSON.parse(saved) : INITIAL_RESPONSES;
-      if (!saved) {
-        this.saveResponses(INITIAL_RESPONSES);
+      let responses: RencontreResponse[];
+      if (saved !== null) {
+        const parsed = JSON.parse(saved);
+        responses = Array.isArray(parsed) ? parsed.filter((r) => r && !deletedIds.has(r.id)) : [];
+      } else if (localStorage.getItem(RESPONSES_INITIALIZED_KEY) === 'true') {
+        responses = [];
+      } else {
+        responses = INITIAL_RESPONSES.filter((r) => !deletedIds.has(r.id));
+        this.saveResponses(responses);
       }
+
       if (rencontreId) {
         return responses.filter(r => r.rencontreId === rencontreId);
       }
       return responses;
     } catch (e) {
       console.error('Erreur lecture réponses:', e);
-      return INITIAL_RESPONSES;
+      if (localStorage.getItem(RESPONSES_INITIALIZED_KEY) === 'true') {
+        return [];
+      }
+      const fallback = INITIAL_RESPONSES.filter((r) => !deletedIds.has(r.id));
+      return rencontreId ? fallback.filter((r) => r.rencontreId === rencontreId) : fallback;
     }
   }
 
@@ -577,7 +649,10 @@ export class RencontreService {
    */
   static saveResponses(responses: RencontreResponse[]): void {
     try {
-      localStorage.setItem(LOCAL_STORAGE_RESPONSES_KEY, JSON.stringify(responses));
+      const deletedIds = this.getDeletedSet(RESPONSES_DELETED_IDS_KEY);
+      const cleaned = responses.filter((r) => r && !deletedIds.has(r.id));
+      localStorage.setItem(LOCAL_STORAGE_RESPONSES_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(RESPONSES_INITIALIZED_KEY, 'true');
       this.notifySync('responses');
     } catch (e) {
       console.error('Erreur sauvegarde réponses:', e);
@@ -709,11 +784,30 @@ export class RencontreService {
   }
 
   /**
-   * Supprime une réponse
+   * Supprime définitivement une réponse
    */
   static deleteResponse(id: string): RencontreResponse[] {
+    this.markDeletedIds(RESPONSES_DELETED_IDS_KEY, [id]);
     const list = this.getResponses().filter(r => r.id !== id);
     this.saveResponses(list);
+
+    try {
+      const raw = localStorage.getItem(this.MY_RESPONSE_STORAGE_KEY);
+      if (raw) {
+        const map: Record<string, string> = JSON.parse(raw);
+        let changed = false;
+        Object.keys(map).forEach((k) => {
+          if (map[k] === id) {
+            delete map[k];
+            changed = true;
+          }
+        });
+        if (changed) {
+          localStorage.setItem(this.MY_RESPONSE_STORAGE_KEY, JSON.stringify(map));
+        }
+      }
+    } catch {}
+
     return list;
   }
 

@@ -1,8 +1,10 @@
 import { Mandat, MandatRealisation, MandatDocument, MandatBilan, MandatStatus, RealisationStatus } from '../types';
+import { deleteAttachmentFromDB, deleteAttachmentsFromDB } from '../utils/attachmentStorage';
 
 const MANDATS_STORAGE_KEY = 'mbok_de_france_mandats_v1';
 const MANDATS_INITIALIZED_KEY = 'mbok_de_france_mandats_initialized_v1';
 const MANDATS_DELETED_DOC_IDS_KEY = 'mbok_de_france_mandats_deleted_docs_v1';
+const MANDATS_DELETED_REAL_IDS_KEY = 'mbok_de_france_mandats_deleted_reals_v1';
 const MANDATS_DELETED_IDS_KEY = 'mbok_de_france_mandats_deleted_ids_v1';
 
 export const INITIAL_MANDATS: Mandat[] = [
@@ -254,16 +256,19 @@ export class MandatService {
 
   private static sanitizeMandats(mandats: Mandat[]): Mandat[] {
     const deletedMandatIds = this.getDeletedSet(MANDATS_DELETED_IDS_KEY);
+    const deletedRealIds = this.getDeletedSet(MANDATS_DELETED_REAL_IDS_KEY);
     const deletedDocIds = this.getDeletedSet(MANDATS_DELETED_DOC_IDS_KEY);
     return mandats
       .filter((m) => m && !deletedMandatIds.has(m.id))
       .map((m) => ({
         ...m,
         documents: (m.documents || []).filter((d) => d && !deletedDocIds.has(d.id)),
-        realisations: (m.realisations || []).map((r) => ({
-          ...r,
-          documents: (r.documents || []).filter((d) => d && !deletedDocIds.has(d.id))
-        }))
+        realisations: (m.realisations || [])
+          .filter((r) => r && !deletedRealIds.has(r.id))
+          .map((r) => ({
+            ...r,
+            documents: (r.documents || []).filter((d) => d && !deletedDocIds.has(d.id))
+          }))
       }));
   }
 
@@ -285,7 +290,10 @@ export class MandatService {
     } catch (e) {
       console.error('Erreur lecture mandats', e);
     }
-    return INITIAL_MANDATS;
+    if (localStorage.getItem(MANDATS_INITIALIZED_KEY) === 'true') {
+      return [];
+    }
+    return this.sanitizeMandats(INITIAL_MANDATS);
   }
 
   static saveMandats(mandats: Mandat[]): void {
@@ -331,8 +339,19 @@ export class MandatService {
   }
 
   static deleteMandat(id: string): Mandat[] {
+    const current = this.getMandats();
+    const target = current.find((m) => m.id === id);
+    if (target) {
+      const docIds = [
+        ...(target.documents || []).map((d) => d.id),
+        ...(target.realisations || []).flatMap((r) => (r.documents || []).map((d) => d.id))
+      ];
+      (target.realisations || []).forEach((r) => this.markDeleted(MANDATS_DELETED_REAL_IDS_KEY, r.id));
+      docIds.forEach((docId) => this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId));
+      void deleteAttachmentsFromDB(docIds);
+    }
     this.markDeleted(MANDATS_DELETED_IDS_KEY, id);
-    const mandats = this.getMandats().filter((m) => m.id !== id);
+    const mandats = current.filter((m) => m.id !== id);
     this.saveMandats(mandats);
     return mandats;
   }
@@ -363,6 +382,12 @@ export class MandatService {
     if (mIdx !== -1) {
       mandats[mIdx].realisations = (mandats[mIdx].realisations || []).map((r) => {
         if (r.id === realId) {
+          if (updates.documents) {
+            const nextDocIds = new Set(updates.documents.map((d) => d.id));
+            const removedDocIds = (r.documents || []).filter((d) => !nextDocIds.has(d.id)).map((d) => d.id);
+            removedDocIds.forEach((docId) => this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId));
+            void deleteAttachmentsFromDB(removedDocIds);
+          }
           return {
             ...r,
             ...updates,
@@ -378,9 +403,16 @@ export class MandatService {
   }
 
   static deleteRealisation(mandatId: string, realId: string): Mandat[] {
+    this.markDeleted(MANDATS_DELETED_REAL_IDS_KEY, realId);
     const mandats = this.getMandats();
     const mIdx = mandats.findIndex((m) => m.id === mandatId);
     if (mIdx !== -1) {
+      const targetReal = (mandats[mIdx].realisations || []).find((r) => r.id === realId);
+      if (targetReal) {
+        const docIds = (targetReal.documents || []).map((d) => d.id);
+        docIds.forEach((docId) => this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId));
+        void deleteAttachmentsFromDB(docIds);
+      }
       mandats[mIdx].realisations = (mandats[mIdx].realisations || []).filter((r) => r.id !== realId);
       mandats[mIdx].updatedAt = new Date().toISOString();
       this.saveMandats(mandats);
@@ -411,6 +443,7 @@ export class MandatService {
 
   static deleteDocumentFromMandat(mandatId: string, docId: string): Mandat[] {
     this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId);
+    void deleteAttachmentFromDB(docId);
     const mandats = this.getMandats();
     const mIdx = mandats.findIndex((m) => m.id === mandatId);
     if (mIdx !== -1) {
@@ -423,6 +456,7 @@ export class MandatService {
 
   static deleteDocumentFromRealisation(mandatId: string, realId: string, docId: string): Mandat[] {
     this.markDeleted(MANDATS_DELETED_DOC_IDS_KEY, docId);
+    void deleteAttachmentFromDB(docId);
     const mandats = this.getMandats();
     const mIdx = mandats.findIndex((m) => m.id === mandatId);
     if (mIdx !== -1) {

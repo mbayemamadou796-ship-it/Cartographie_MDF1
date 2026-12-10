@@ -23,7 +23,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
   // Rencontre selection
   const [rencontres, setRencontres] = useState<Rencontre[]>(() => RencontreService.getRencontres());
   
-  const [currentRencontre, setCurrentRencontre] = useState<Rencontre>(() => {
+  const [currentRencontre, setCurrentRencontre] = useState<Rencontre | null>(() => {
     if (initialRencontreId) {
       const found = RencontreService.getRencontreById(initialRencontreId);
       if (found) return found;
@@ -31,11 +31,11 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
     return RencontreService.getActiveRencontre();
   });
 
-  const [responses, setResponses] = useState<RencontreResponse[]>(() => 
-    RencontreService.getResponses(currentRencontre.id)
+  const [responses, setResponses] = useState<RencontreResponse[]>(() =>
+    currentRencontre?.id ? RencontreService.getResponses(currentRencontre.id) : []
   );
   const [myResponse, setMyResponse] = useState<RencontreResponse | null>(() =>
-    RencontreService.getMyResponse(currentRencontre.id)
+    currentRencontre?.id ? RencontreService.getMyResponse(currentRencontre.id) : null
   );
 
   // App view state: 'home' | 'survey'
@@ -65,17 +65,24 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
     const handleSync = () => {
       const allR = RencontreService.getRencontres();
       setRencontres(allR);
-      const active = allR.find(r => r.id === currentRencontre.id) || RencontreService.getActiveRencontre();
+      const active =
+        (currentRencontre?.id ? allR.find((r) => r.id === currentRencontre.id) : undefined) ||
+        RencontreService.getActiveRencontre();
       setCurrentRencontre(active);
-      setResponses(RencontreService.getResponses(active.id));
-      setMyResponse(RencontreService.getMyResponse(active.id));
+      if (active?.id) {
+        setResponses(RencontreService.getResponses(active.id));
+        setMyResponse(RencontreService.getMyResponse(active.id));
+      } else {
+        setResponses([]);
+        setMyResponse(null);
+      }
     };
 
     const unsubscribe = RencontreService.subscribe(handleSync);
     return () => {
       unsubscribe();
     };
-  }, [currentRencontre.id]);
+  }, [currentRencontre?.id]);
 
   const handleStartSurvey = () => {
     setResponseToEdit(null);
@@ -90,6 +97,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
   };
 
   const handleSurveySuccess = (resp: RencontreResponse, isUpdated = false) => {
+    if (!currentRencontre) return;
     RencontreService.setMyResponseId(currentRencontre.id, resp.id);
     setMyResponse(resp);
     setResponseToEdit(null);
@@ -104,7 +112,9 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
   };
 
   const handleDuplicateFound = (existing: RencontreResponse) => {
-    RencontreService.setMyResponseId(currentRencontre.id, existing.id);
+    if (currentRencontre) {
+      RencontreService.setMyResponseId(currentRencontre.id, existing.id);
+    }
     setMyResponse(existing);
     setDuplicateResponse(existing);
   };
@@ -139,7 +149,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       (r.telephone && r.telephone.replace(/\s+/g, '') === cleanTel)
     );
 
-    if (found) {
+    if (found && currentRencontre) {
       RencontreService.setMyResponseId(currentRencontre.id, found.id);
       setMyResponse(found);
       setFoundCheckResponse(found);
@@ -149,6 +159,40 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
   };
 
   const participantsCount = responses.filter(r => r.participation === 'OUI').length;
+
+  if (!currentRencontre) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#f0f8f3] text-slate-800 font-['Plus_Jakarta_Sans',sans-serif]">
+        <RencontreHeader
+          onSwitchToBureau={onSwitchToBureau}
+          onOpenQrCode={() => {}}
+          logoUrl={logoUrl}
+          rencontreNom="MDF Connect – Rencontres"
+          rencontreLieu="Mbok de France"
+          rencontreDates="Aucune rencontre active"
+        />
+        <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-16 flex items-center justify-center">
+          <div className="bg-white rounded-3xl p-8 border border-emerald-100 shadow-sm text-center space-y-4 w-full">
+            <div className="text-3xl">🕌</div>
+            <h2 className="text-lg font-black text-slate-900">Aucune rencontre disponible pour le moment</h2>
+            <p className="text-xs text-slate-500">
+              Aucun sondage de rencontre n'est actuellement ouvert.
+            </p>
+            {onSwitchToBureau && (
+              <button
+                type="button"
+                onClick={onSwitchToBureau}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                <span>Retour à MDF Connect</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f0f8f3] text-slate-800 font-['Plus_Jakarta_Sans',sans-serif]">

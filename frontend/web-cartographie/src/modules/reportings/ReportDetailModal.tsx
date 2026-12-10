@@ -22,6 +22,7 @@ interface ReportDetailModalProps {
   onClose: () => void;
   onUpdateStatus: (reportId: string, status: ReportingStatus, bureauNotes?: string) => void;
   onDelete?: (reportId: string) => void;
+  onDeleteAttachment?: (reportId: string, attachmentId: string) => void;
   onAddResponse?: (reportId: string, content: string, newStatus?: ReportingStatus) => void;
 }
 
@@ -33,6 +34,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
   onClose,
   onUpdateStatus,
   onDelete,
+  onDeleteAttachment,
   onAddResponse
 }) => {
   if (!isOpen || !report) return null;
@@ -379,6 +381,15 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                         key={doc.id || idx}
                         attachment={doc}
                         onPreview={setPreviewAttachment}
+                        onDelete={
+                          userRole === 'admin' && onDeleteAttachment && doc.id
+                            ? (attId) => {
+                                if (window.confirm(`Supprimer définitivement le fichier "${doc.name}" ?`)) {
+                                  onDeleteAttachment(report.id, attId);
+                                }
+                              }
+                            : undefined
+                        }
                       />
                     ))}
                   </div>
@@ -408,6 +419,15 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                         attachment={doc}
                         compact
                         onPreview={setPreviewAttachment}
+                        onDelete={
+                          userRole === 'admin' && onDeleteAttachment && doc.id
+                            ? (attId) => {
+                                if (window.confirm(`Supprimer définitivement le fichier "${doc.name}" ?`)) {
+                                  onDeleteAttachment(report.id, attId);
+                                }
+                              }
+                            : undefined
+                        }
                       />
                     ))}
                   </div>
@@ -460,6 +480,15 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                                 attachment={doc}
                                 compact
                                 onPreview={setPreviewAttachment}
+                                onDelete={
+                                  userRole === 'admin' && onDeleteAttachment && doc.id
+                                    ? (attId) => {
+                                        if (window.confirm(`Supprimer définitivement le fichier "${doc.name}" ?`)) {
+                                          onDeleteAttachment(report.id, attId);
+                                        }
+                                      }
+                                    : undefined
+                                }
                               />
                             ))}
                           </div>

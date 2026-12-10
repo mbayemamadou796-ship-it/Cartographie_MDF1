@@ -97,13 +97,26 @@ export const AppAdmin: React.FC<AppAdminProps> = ({
   };
 
   const handleDeleteReport = (reportId: string) => {
-    const updated = reports.filter(r => r.id !== reportId);
+    const updated = ReportingService.deleteReport(reportId);
     onUpdateReports(updated);
     setSelectedReport(null);
     onAddAuditLog({
       category: 'data',
       action: `Suppression dossier ${reportId}`,
       details: 'Suppression définitive effectuée par le Bureau'
+    });
+  };
+
+  const handleDeleteAttachment = (reportId: string, attachmentId: string) => {
+    const updated = ReportingService.deleteAttachmentFromReport(reportId, attachmentId);
+    onUpdateReports(updated);
+    if (selectedReport && selectedReport.id === reportId) {
+      setSelectedReport(updated.find((r) => r.id === reportId) || null);
+    }
+    onAddAuditLog({
+      category: 'data',
+      action: `Suppression pièce jointe ${attachmentId}`,
+      details: `Fichier supprimé définitivement du dossier ${reportId}`
     });
   };
 
@@ -216,6 +229,7 @@ export const AppAdmin: React.FC<AppAdminProps> = ({
           onClose={() => setSelectedReport(null)}
           onUpdateStatus={handleUpdateStatus}
           onDelete={handleDeleteReport}
+          onDeleteAttachment={handleDeleteAttachment}
           onAddResponse={handleAddResponse}
         />
       )}

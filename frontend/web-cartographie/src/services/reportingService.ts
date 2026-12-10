@@ -1,7 +1,9 @@
 import { WeeklyReport, ReportingStatus, ReportingPriority, ReportResponse, ReportActionLog, ReportAttachment } from '@shared/types';
-import { saveAttachmentToDB } from '../utils/attachmentStorage';
+import { saveAttachmentToDB, deleteAttachmentFromDB, deleteAttachmentsFromDB } from '../utils/attachmentStorage';
 
 const LOCAL_STORAGE_REPORTINGS_KEY = 'mbok_de_france_weekly_reports_v3';
+const REPORTINGS_INITIALIZED_KEY = 'mbok_de_france_reportings_initialized_v1';
+const REPORTINGS_DELETED_IDS_KEY = 'mbok_de_france_reportings_deleted_v1';
 
 export const INITIAL_WEEKLY_REPORTS: WeeklyReport[] = [
   // AOÛT 2026
@@ -603,6 +605,40 @@ export interface PilotageStatsResult {
 }
 
 export class ReportingService {
+  private static getDeletedIds(): Set<string> {
+    try {
+      const raw = localStorage.getItem(REPORTINGS_DELETED_IDS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set(parsed);
+      }
+    } catch {}
+    return new Set();
+  }
+
+  private static markDeletedId(id: string): void {
+    try {
+      const set = this.getDeletedIds();
+      set.add(id);
+      localStorage.setItem(REPORTINGS_DELETED_IDS_KEY, JSON.stringify(Array.from(set).slice(-500)));
+    } catch {}
+  }
+
+  private static normalizeReports(list: WeeklyReport[], deletedIds: Set<string>): WeeklyReport[] {
+    return list
+      .filter((r) => r && !deletedIds.has(r.id))
+      .map((r) => ({
+        ...r,
+        caseNumber: r.caseNumber || `#${r.id.replace(/\D/g, '').slice(-3) || '101'}`,
+        priority: r.priority || this.getPriorityFromUrgence(r.urgenceLevel || 1),
+        type: r.type || 'PERIODIQUE',
+        lastActivityAt: r.lastActivityAt || r.updatedAt || r.createdAt,
+        reponses: r.reponses || [],
+        actionHistory: r.actionHistory || []
+      }))
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }
+
   static getPriorityFromUrgence(urgenceLevel: number): 'NORMAL' | 'IMPORTANT' | 'URGENT' {
     if (urgenceLevel >= 4) return 'URGENT';
     if (urgenceLevel === 3) return 'IMPORTANT';
@@ -610,48 +646,53 @@ export class ReportingService {
   }
 
   static getReports(): WeeklyReport[] {
+    const deletedIds = this.getDeletedIds();
     try {
-      const stored = localStorage.getItem(LOCAL_STORAGE_REPORTINGS_KEY) || localStorage.getItem('mbok_de_france_weekly_reports_v2');
-      if (stored) {
+      const stored = localStorage.getItem(LOCAL_STORAGE_REPORTINGS_KEY);
+      if (stored !== null) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const map = new Map<string, WeeklyReport>();
-          
-          INITIAL_WEEKLY_REPORTS.forEach((r) => {
-            map.set(r.id, r);
-          });
-          
-          parsed.forEach((r: WeeklyReport) => {
-            const enriched: WeeklyReport = {
-              ...r,
-              caseNumber: r.caseNumber || `#${r.id.replace(/\D/g, '').slice(-3) || '101'}`,
-              priority: r.priority || this.getPriorityFromUrgence(r.urgenceLevel || 1),
-              type: r.type || 'PERIODIQUE',
-              lastActivityAt: r.lastActivityAt || r.updatedAt || r.createdAt,
-              reponses: r.reponses || [],
-              actionHistory: r.actionHistory || []
-            };
-            map.set(r.id, enriched);
-          });
-
-          const merged = Array.from(map.values()).sort((a, b) => {
-            return (b.createdAt || '').localeCompare(a.createdAt || '');
-          });
-
-          return merged;
+        if (Array.isArray(parsed)) {
+          return this.normalizeReports(parsed, deletedIds);
         }
       }
+
+      if (localStorage.getItem(REPORTINGS_INITIALIZED_KEY) === 'true') {
+        return [];
+      }
+
+      const legacyStored = localStorage.getItem('mbok_de_france_weekly_reports_v2');
+      if (legacyStored !== null) {
+        const parsedLegacy = JSON.parse(legacyStored);
+        if (Array.isArray(parsedLegacy)) {
+          const migrated = this.normalizeReports(parsedLegacy, deletedIds);
+          this.saveReports(migrated);
+          try {
+            localStorage.removeItem('mbok_de_france_weekly_reports_v2');
+          } catch {}
+          return migrated;
+        }
+      }
+
+      const seeded = this.normalizeReports(INITIAL_WEEKLY_REPORTS, deletedIds);
+      this.saveReports(seeded);
+      return seeded;
     } catch (e) {
       console.error('Erreur chargement reports:', e);
     }
 
-    return INITIAL_WEEKLY_REPORTS;
+    if (localStorage.getItem(REPORTINGS_INITIALIZED_KEY) === 'true') {
+      return [];
+    }
+    return this.normalizeReports(INITIAL_WEEKLY_REPORTS, deletedIds);
   }
 
   static saveReports(reports: WeeklyReport[]): void {
+    const deletedIds = this.getDeletedIds();
+    const cleaned = reports.filter((r) => r && !deletedIds.has(r.id));
+
     // Persist attachments in IndexedDB / memory cache asynchronously
     try {
-      reports.forEach((r) => {
+      cleaned.forEach((r) => {
         r.piecesJointes?.forEach((pj) => saveAttachmentToDB(pj));
         r.reponses?.forEach((rep) => rep.piecesJointes?.forEach((pj) => saveAttachmentToDB(pj)));
       });
@@ -660,15 +701,16 @@ export class ReportingService {
     }
 
     try {
-      localStorage.setItem(LOCAL_STORAGE_REPORTINGS_KEY, JSON.stringify(reports));
+      localStorage.setItem(LOCAL_STORAGE_REPORTINGS_KEY, JSON.stringify(cleaned));
+      localStorage.setItem(REPORTINGS_INITIALIZED_KEY, 'true');
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('mbok_reports_updated', { detail: reports }));
+        window.dispatchEvent(new CustomEvent('mbok_reports_updated', { detail: cleaned }));
       }
     } catch (e) {
       console.warn('Erreur ou quota dépassé pour localStorage reports. Sauvegarde allégée...', e);
       // Quota fallback: strip heavy base64 url from localStorage (url is safely in IndexedDB and memory cache)
       try {
-        const lightweightReports = reports.map((r) => ({
+        const lightweightReports = cleaned.map((r) => ({
           ...r,
           piecesJointes: r.piecesJointes?.map((pj) => ({
             id: pj.id,
@@ -689,8 +731,9 @@ export class ReportingService {
           }))
         }));
         localStorage.setItem(LOCAL_STORAGE_REPORTINGS_KEY, JSON.stringify(lightweightReports));
+        localStorage.setItem(REPORTINGS_INITIALIZED_KEY, 'true');
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('mbok_reports_updated', { detail: reports }));
+          window.dispatchEvent(new CustomEvent('mbok_reports_updated', { detail: cleaned }));
         }
       } catch (err) {
         console.error('Échec sauvegarde allégée reports:', err);
@@ -981,7 +1024,44 @@ export class ReportingService {
 
   static deleteReport(reportId: string): WeeklyReport[] {
     const reports = this.getReports();
+    const target = reports.find((r) => r.id === reportId);
+    if (target) {
+      const attachmentIds = [
+        ...(target.piecesJointes || []).map((pj) => pj.id).filter((id): id is string => Boolean(id)),
+        ...(target.reponses || []).flatMap((rep) =>
+          (rep.piecesJointes || []).map((pj) => pj.id).filter((id): id is string => Boolean(id))
+        )
+      ];
+      void deleteAttachmentsFromDB(attachmentIds);
+    }
+
+    this.markDeletedId(reportId);
     const updated = reports.filter((r) => r.id !== reportId);
+    this.saveReports(updated);
+    return updated;
+  }
+
+  static deleteAttachmentFromReport(reportId: string, attachmentId: string): WeeklyReport[] {
+    if (!attachmentId) return this.getReports();
+    void deleteAttachmentFromDB(attachmentId);
+    const reports = this.getReports();
+    const now = new Date().toISOString();
+    const updated = reports.map((r) => {
+      if (r.id !== reportId) return r;
+      const nextPieces = (r.piecesJointes || []).filter((pj) => pj.id !== attachmentId);
+      const nextReponses = (r.reponses || []).map((rep) => ({
+        ...rep,
+        piecesJointes: rep.piecesJointes
+          ? rep.piecesJointes.filter((pj) => pj.id !== attachmentId)
+          : undefined
+      }));
+      return {
+        ...r,
+        piecesJointes: nextPieces.length > 0 ? nextPieces : undefined,
+        reponses: nextReponses,
+        updatedAt: now
+      };
+    });
     this.saveReports(updated);
     return updated;
   }

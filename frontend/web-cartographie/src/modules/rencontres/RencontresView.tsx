@@ -77,16 +77,16 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
   const [rencontres, setRencontres] = useState<Rencontre[]>(() => RencontreService.getRencontres());
   const [selectedRencontreId, setSelectedRencontreId] = useState<string>(() => {
     const active = RencontreService.getActiveRencontre();
-    return active.id;
+    return active?.id || '';
   });
 
   const currentRencontre = useMemo(() => {
-    return rencontres.find(r => r.id === selectedRencontreId) || rencontres[0] || RencontreService.getActiveRencontre();
+    return rencontres.find(r => r.id === selectedRencontreId) || rencontres[0] || null;
   }, [rencontres, selectedRencontreId]);
 
   // Responses State
-  const [responses, setResponses] = useState<RencontreResponse[]>(() => 
-    RencontreService.getResponses(selectedRencontreId)
+  const [responses, setResponses] = useState<RencontreResponse[]>(() =>
+    selectedRencontreId ? RencontreService.getResponses(selectedRencontreId) : []
   );
 
   // SubTab State
@@ -126,6 +126,8 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
   useEffect(() => {
     if (currentRencontre?.id) {
       setResponses(RencontreService.getResponses(currentRencontre.id));
+    } else {
+      setResponses([]);
     }
   }, [currentRencontre?.id]);
 
@@ -282,22 +284,24 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
 
   // Delete Rencontre
   const handleDeleteRencontre = (id: string, nom: string) => {
-    if (window.confirm(`Êtes-vous sûr de vouloir supprimer la rencontre "${nom}" et ses réponses associées ?`)) {
+    if (window.confirm(`Êtes-vous sûr de vouloir supprimer définitivement la rencontre "${nom}" et ses réponses associées ?`)) {
       const updatedList = RencontreService.deleteRencontre(id);
       setRencontres(updatedList);
+      const nextId = selectedRencontreId === id ? (updatedList[0]?.id || '') : selectedRencontreId;
       if (selectedRencontreId === id) {
-        setSelectedRencontreId(updatedList[0]?.id || '');
+        setSelectedRencontreId(nextId);
       }
-      onShowToast(`Rencontre "${nom}" supprimée.`);
+      setResponses(nextId ? RencontreService.getResponses(nextId) : []);
+      onShowToast(`Rencontre "${nom}" supprimée définitivement.`);
     }
   };
 
   // Delete Response
   const handleDeleteResponse = (id: string, nomPrenom: string) => {
-    if (window.confirm(`Supprimer la réponse de ${nomPrenom} ?`)) {
+    if (window.confirm(`Supprimer définitivement la réponse de ${nomPrenom} ?`)) {
       const updated = RencontreService.deleteResponse(id);
-      setResponses(updated.filter(r => r.rencontreId === currentRencontre.id));
-      onShowToast(`Réponse de ${nomPrenom} supprimée.`);
+      setResponses(currentRencontre ? updated.filter(r => r.rencontreId === currentRencontre.id) : []);
+      onShowToast(`Réponse de ${nomPrenom} supprimée définitivement.`);
     }
   };
 
@@ -395,9 +399,51 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
       'Mise à jour': r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('fr-FR') : ''
     }));
 
+    if (!currentRencontre) return;
     exportToCsv(rows, `Participants_${currentRencontre.nom.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}`);
     onShowToast(`Export CSV généré.`);
   };
+
+  if (!currentRencontre) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300">
+        <div className="bg-white rounded-3xl p-8 sm:p-12 border border-emerald-100 shadow-xs text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-2xl">
+            🕌
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-lg font-black text-slate-900 font-['Outfit',sans-serif]">
+              Aucune rencontre enregistrée
+            </h2>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Toutes les rencontres ont été supprimées. Créez une nouvelle rencontre pour lancer un nouveau sondage.
+            </p>
+          </div>
+          {userRole === 'admin' && (
+            <button
+              onClick={() => {
+                setRencontreToEdit(null);
+                setIsFormModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Créer une rencontre</span>
+            </button>
+          )}
+        </div>
+
+        {isFormModalOpen && (
+          <RencontreFormModal
+            rencontre={rencontreToEdit}
+            isOpen={isFormModalOpen}
+            onClose={() => setIsFormModalOpen(false)}
+            onSave={handleSaveRencontre}
+          />
+        )}
+      </div>
+    );
+  }
 
   const surveyUrl = typeof window !== 'undefined'
     ? `${window.location.origin}${window.location.pathname}?app=rencontre&rencontre=${currentRencontre.id}`

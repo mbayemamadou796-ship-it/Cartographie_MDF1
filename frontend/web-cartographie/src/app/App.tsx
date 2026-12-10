@@ -46,13 +46,38 @@ import { AppReferent } from '../../../web-referent/src/app/AppReferent';
 import { CheckCircle2, MapPin, Users, ArrowRight, Layers, FileText, ExternalLink, ClipboardList } from 'lucide-react';
 
 const LOCAL_STORAGE_KEY = 'mbok_de_france_members_v1';
+const LOCAL_STORAGE_MEMBERS_INITIALIZED_KEY = 'mbok_de_france_members_initialized_v1';
+const LOCAL_STORAGE_MEMBERS_DELETED_IDS_KEY = 'mbok_de_france_members_deleted_v1';
 const LOCAL_STORAGE_UPDATE_KEY = 'mbok_de_france_last_update_v1';
 const LOCAL_STORAGE_SETTINGS_KEY = 'mbok_de_france_app_settings_v1';
 const LOCAL_STORAGE_ZONES_KEY = 'mbok_de_france_custom_zones_v1';
+const LOCAL_STORAGE_ZONES_INITIALIZED_KEY = 'mbok_de_france_zones_initialized_v1';
+const LOCAL_STORAGE_ZONES_DELETED_IDS_KEY = 'mbok_de_france_zones_deleted_v1';
 const LOCAL_STORAGE_USERS_KEY = 'mbok_de_france_users_v1';
+const LOCAL_STORAGE_USERS_INITIALIZED_KEY = 'mbok_de_france_users_initialized_v1';
 const LOCAL_STORAGE_SESSION_KEY = 'mbok_de_france_session_user_v1';
 const LOCAL_STORAGE_LOGS_KEY = 'mbok_de_france_import_logs_v1';
 const LOCAL_STORAGE_AUDIT_LOGS_KEY = 'mbok_de_france_audit_logs_v1';
+
+const getDeletedIdSet = (storageKey: string): Set<string> => {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return new Set(parsed);
+    }
+  } catch {}
+  return new Set();
+};
+
+const markDeletedIdInStorage = (storageKey: string, id: string): void => {
+  if (!id) return;
+  try {
+    const set = getDeletedIdSet(storageKey);
+    set.add(id);
+    localStorage.setItem(storageKey, JSON.stringify(Array.from(set).slice(-500)));
+  } catch {}
+};
 
 const INITIAL_AUDIT_LOGS: AuditLog[] = [
   {
@@ -244,18 +269,22 @@ export default function App() {
 
   // Members State with LocalStorage Persistence
   const [members, setMembers] = useState<Member[]>(() => {
+    const deletedMemberIds = getDeletedIdSet(LOCAL_STORAGE_MEMBERS_DELETED_IDS_KEY);
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.filter((m) => m && !deletedMemberIds.has(m.id));
         }
+      }
+      if (localStorage.getItem(LOCAL_STORAGE_MEMBERS_INITIALIZED_KEY) === 'true') {
+        return [];
       }
     } catch {
       // Fallback
     }
-    return INITIAL_MEMBERS;
+    return INITIAL_MEMBERS.filter((m) => !deletedMemberIds.has(m.id));
   });
 
   // Last update timestamp
@@ -289,6 +318,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(members));
+      localStorage.setItem(LOCAL_STORAGE_MEMBERS_INITIALIZED_KEY, 'true');
       window.dispatchEvent(new CustomEvent('mbok_members_updated', { detail: members }));
     } catch {
       // Ignore quota errors
@@ -297,13 +327,14 @@ export default function App() {
 
   // Synchronize members across storage events
   useEffect(() => {
-    const syncMembers = (e: any) => {
+    const syncMembers = () => {
       try {
         const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-        if (saved) {
+        if (saved !== null) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setMembers(parsed);
+          if (Array.isArray(parsed)) {
+            const deletedMemberIds = getDeletedIdSet(LOCAL_STORAGE_MEMBERS_DELETED_IDS_KEY);
+            setMembers(parsed.filter((m) => m && !deletedMemberIds.has(m.id)));
           }
         }
       } catch {}
@@ -317,24 +348,34 @@ export default function App() {
     };
   }, []);
 
-  // Custom Zones State with LocalStorage Persistence & Guaranteed 13 Metropolitan Region Cards
+  // Custom Zones State with LocalStorage Persistence
   const [customZones, setCustomZones] = useState<CustomZone[]>(() => {
+    const deletedZoneIds = getDeletedIdSet(LOCAL_STORAGE_ZONES_DELETED_IDS_KEY);
+    const isZonesInitialized = localStorage.getItem(LOCAL_STORAGE_ZONES_INITIALIZED_KEY) === 'true';
     let savedZones: CustomZone[] = [];
+    let hasSavedZones = false;
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_ZONES_KEY);
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          savedZones = parsed;
+        if (Array.isArray(parsed)) {
+          hasSavedZones = true;
+          savedZones = parsed.filter((z) => z && !deletedZoneIds.has(z.id));
         }
       }
     } catch {}
 
+    if (isZonesInitialized && hasSavedZones) {
+      return savedZones;
+    }
+
     const zoneMap = new Map<string, CustomZone>();
 
-    // Add default 13 metropolitan zones first
+    // Add default metropolitan zones that haven't been permanently deleted
     DEFAULT_CUSTOM_ZONES.forEach((dz) => {
-      zoneMap.set(dz.name.toLowerCase(), { ...dz, memberIds: [...dz.memberIds] });
+      if (!deletedZoneIds.has(dz.id)) {
+        zoneMap.set(dz.name.toLowerCase(), { ...dz, memberIds: [...dz.memberIds] });
+      }
     });
 
     // Merge saved zones (preserving custom zones as well as default regional zones)
@@ -362,6 +403,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(LOCAL_STORAGE_ZONES_KEY, JSON.stringify(customZones));
+      localStorage.setItem(LOCAL_STORAGE_ZONES_INITIALIZED_KEY, 'true');
       window.dispatchEvent(new CustomEvent('mbok_zones_updated', { detail: customZones }));
     } catch {}
   }, [customZones]);
@@ -661,8 +703,19 @@ export default function App() {
     }
     const updated = ReportingService.deleteReport(reportId);
     setWeeklyReports(updated);
-    addAuditLog('system', 'Suppression reporting', `Reporting ${reportId} supprimé`, 'warning', reportId);
-    showToast('Reporting supprimé.');
+    addAuditLog('system', 'Suppression reporting', `Reporting ${reportId} supprimé définitivement`, 'warning', reportId);
+    showToast('Reporting supprimé définitivement.');
+  };
+
+  const handleDeleteWeeklyReportAttachment = (reportId: string, attachmentId: string) => {
+    if (userRole !== 'admin') {
+      showToast("Action réservée aux administrateurs.");
+      return;
+    }
+    const updated = ReportingService.deleteAttachmentFromReport(reportId, attachmentId);
+    setWeeklyReports(updated);
+    addAuditLog('system', 'Suppression pièce jointe', `Pièce jointe ${attachmentId} supprimée définitivement du dossier ${reportId}`, 'warning', attachmentId);
+    showToast('Pièce jointe supprimée définitivement.');
   };
 
   // Security Guard: Reset active tab for non-admin users if viewing an admin-only tab
@@ -878,9 +931,12 @@ export default function App() {
   const [users, setUsers] = useState<AppUser[]>(() => {
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_USERS_KEY);
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
+      }
+      if (localStorage.getItem(LOCAL_STORAGE_USERS_INITIALIZED_KEY) === 'true') {
+        return [];
       }
     } catch {}
     return INITIAL_USERS;
@@ -889,6 +945,7 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(LOCAL_STORAGE_USERS_KEY, JSON.stringify(users));
+      localStorage.setItem(LOCAL_STORAGE_USERS_INITIALIZED_KEY, 'true');
       window.dispatchEvent(new CustomEvent('mbok_users_updated', { detail: users }));
     } catch {}
   }, [users]);
@@ -1019,9 +1076,9 @@ export default function App() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
     try {
       const saved = localStorage.getItem(LOCAL_STORAGE_AUDIT_LOGS_KEY);
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {}
     return INITIAL_AUDIT_LOGS;
@@ -1211,8 +1268,15 @@ export default function App() {
   const handleDeleteUser = (userId: string) => {
     const target = users.find((u) => u.id === userId);
     setUsers((prev) => prev.filter((u) => u.id !== userId));
-    addAuditLog('user', 'Suppression d\'un utilisateur', `Suppression du compte "${target?.name || userId}"`, 'warning', userId, target?.name);
-    showToast('Utilisateur supprimé.');
+    setCustomZones((prev) =>
+      prev.map((z) =>
+        z.referentUserId === userId
+          ? { ...z, referentUserId: undefined, referentName: undefined }
+          : z
+      )
+    );
+    addAuditLog('user', 'Suppression d\'un utilisateur', `Suppression définitive du compte "${target?.name || userId}"`, 'warning', userId, target?.name);
+    showToast('Utilisateur supprimé définitivement.');
   };
 
   // Filter & Search State
@@ -1562,12 +1626,20 @@ export default function App() {
 
   const handleDeleteZone = (zoneId: string) => {
     const target = customZones.find((z) => z.id === zoneId);
+    markDeletedIdInStorage(LOCAL_STORAGE_ZONES_DELETED_IDS_KEY, zoneId);
     setCustomZones((prev) => prev.filter((z) => z.id !== zoneId));
+    setUsers((prev) =>
+      prev.map((u) =>
+        u.assignedZoneIds?.includes(zoneId)
+          ? { ...u, assignedZoneIds: u.assignedZoneIds.filter((id) => id !== zoneId) }
+          : u
+      )
+    );
     if (filters.zoneId === zoneId) {
       handleFilterChange({ zoneId: undefined });
     }
-    addAuditLog('zone', 'Suppression de zone', `Zone "${target?.name || zoneId}" supprimée`, 'warning', zoneId, target?.name);
-    showToast(`Zone "${target?.name || ''}" supprimée.`);
+    addAuditLog('zone', 'Suppression de zone', `Zone "${target?.name || zoneId}" supprimée définitivement`, 'warning', zoneId, target?.name);
+    showToast(`Zone "${target?.name || ''}" supprimée définitivement.`);
   };
 
   const handleToggleMemberInZone = (zoneId: string, memberId: string) => {
@@ -1657,6 +1729,7 @@ export default function App() {
       return;
     }
     const target = members.find((m) => m.id === memberId);
+    markDeletedIdInStorage(LOCAL_STORAGE_MEMBERS_DELETED_IDS_KEY, memberId);
     setMembers((prev) => prev.filter((m) => m.id !== memberId));
     setCustomZones((prev) =>
       prev.map((z) => ({
@@ -1664,10 +1737,24 @@ export default function App() {
         memberIds: z.memberIds.filter((id) => id !== memberId)
       }))
     );
+    try {
+      const rawSnapshot = localStorage.getItem('mbok_de_france_my_last_demande_v1');
+      if (rawSnapshot) {
+        const saved = JSON.parse(rawSnapshot);
+        if (
+          saved &&
+          (saved.targetMemberId === memberId ||
+            saved.id === memberId ||
+            (target?.email && saved.email && saved.email.trim().toLowerCase() === target.email.trim().toLowerCase()))
+        ) {
+          localStorage.removeItem('mbok_de_france_my_last_demande_v1');
+        }
+      }
+    } catch {}
     if (selectedMemberId === memberId) setSelectedMemberId(null);
     if (activeDetailsMember?.id === memberId) setActiveDetailsMember(null);
-    addAuditLog('member', 'Suppression d\'un membre', `Membre ${target ? `${target.prenom} ${target.nom}` : memberId} supprimé de l'annuaire`, 'danger', memberId, target ? `${target.prenom} ${target.nom}` : undefined);
-    showToast(`Membre ${target ? `"${target.prenom} ${target.nom}"` : ''} supprimé.`);
+    addAuditLog('member', 'Suppression d\'un membre', `Membre ${target ? `${target.prenom} ${target.nom}` : memberId} supprimé définitivement de l'annuaire`, 'danger', memberId, target ? `${target.prenom} ${target.nom}` : undefined);
+    showToast(`Membre ${target ? `"${target.prenom} ${target.nom}"` : ''} supprimé définitivement.`);
     recordDataUpdate();
   };
 
@@ -2125,6 +2212,7 @@ export default function App() {
             onSubmitReport={handleCreateWeeklyReport}
             onUpdateStatus={handleUpdateWeeklyReportStatus}
             onDeleteReport={handleDeleteWeeklyReport}
+            onDeleteAttachment={handleDeleteWeeklyReportAttachment}
           />
         )}
 
@@ -2227,6 +2315,9 @@ export default function App() {
             onUpdateSettings={handleUpdateSettings}
             onOpenEditLogoModal={() => setIsEditLogoModalOpen(true)}
             onResetToInitialMembers={() => {
+              try {
+                localStorage.removeItem(LOCAL_STORAGE_MEMBERS_DELETED_IDS_KEY);
+              } catch {}
               setMembers(INITIAL_MEMBERS);
               recordDataUpdate();
               showToast("Annuaire réinitialisé avec les membres de départ.");
