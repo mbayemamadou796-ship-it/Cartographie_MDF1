@@ -251,6 +251,8 @@ export interface AppUser {
 
 export type MandatStatus = 'EN_PREPARATION' | 'EN_COURS' | 'TERMINE' | 'ARCHIVE';
 
+export type CommissionId = 'SECRETARIAT_COMMUNICATION' | 'SOCIALE_FINANCE' | 'DA3WA';
+
 export type RealisationCategory = 
   | 'EVENEMENTS' 
   | 'ACTIONS_SOCIALES' 
@@ -264,23 +266,32 @@ export type RealisationCategory =
 
 export type RealisationStatus = 'A_FAIRE' | 'EN_COURS' | 'TERMINE' | 'ARCHIVE';
 
+export type MandatDocumentType = 'PDF' | 'WORD' | 'EXCEL' | 'PRESENTATION' | 'IMAGE' | 'AUTRE';
+
 export interface MandatDocument {
   id: string;
   name: string;
-  category?: 'COMPTE_RENDU' | 'RAPPORT' | 'BILAN' | 'PROCES_VERBAL' | 'PHOTO' | 'PRESENTATION' | 'FEUILLE_DE_ROUTE' | 'PROJET' | 'AUTRE';
+  commission?: CommissionId;
+  category?: string;
   url?: string;
   type?: string;
+  docType?: MandatDocumentType;
   size?: number;
+  dateDocument?: string; // YYYY-MM-DD
   dateAjout: string;
   description?: string;
+  realisationId?: string;
   uploadedBy?: string;
+  updatedAt?: string;
 }
 
 export interface MandatRealisation {
   id: string;
   mandatId: string;
+  commission?: CommissionId;
   titre: string;
   description: string;
+  resultatsAttendus?: string;
   date: string;
   categorie: RealisationCategory;
   responsable: string;
@@ -292,7 +303,11 @@ export interface MandatRealisation {
   updatedAt?: string;
 }
 
+export type BilanStatus = 'BROUILLON' | 'PRET' | 'VALIDE';
+
 export interface MandatBilan {
+  commission?: CommissionId;
+  statut?: BilanStatus;
   objectifsInitiaux?: string;
   objectifsRealises?: string;
   objectifsNonRealises?: string;
@@ -305,17 +320,42 @@ export interface MandatBilan {
   documentsBilan?: MandatDocument[];
 }
 
+export interface MandatCloture {
+  estCloture?: boolean;
+  dateCloture?: string;
+  cloturePar?: string;
+  realisationsVerifiees?: boolean;
+  documentsVerifies?: boolean;
+  bilansConsultes?: boolean;
+  mandatSourceId?: string;
+  mandatSourceIntitule?: string;
+}
+
+export interface MandatBureau {
+  amir?: string;
+  viceAmir?: string;
+  secretaireGenerale?: string;
+  secretaireGeneraleAdjoints?: string[];
+  amirSocialeFinance?: string;
+  socialeFinanceAdjoints?: string[];
+  amirDa3wa?: string;
+  da3waAdjoints?: string[];
+}
+
 export interface Mandat {
   id: string;
   intitule: string; // Ex: 'Mandat 2026 — 2028'
   dateDebut: string; // YYYY-MM-DD
   dateFin: string; // YYYY-MM-DD
   description: string;
-  responsables: string[]; // Ex: ['Modou Mbaye (Président)', 'Amina Diop (SG)', 'Amadou Sy (Trésorier)']
+  bureau?: MandatBureau;
+  responsables: string[]; // Ex: ['Modou Mbaye (Amir)', 'Amina Diop (Secrétaire générale)']
   statut: MandatStatus;
   realisations: MandatRealisation[];
   documents: MandatDocument[];
   bilan?: MandatBilan;
+  bilanParCommission?: Partial<Record<CommissionId, MandatBilan>>;
+  cloture?: MandatCloture;
   createdAt: string;
   updatedAt?: string;
 }
@@ -402,8 +442,8 @@ export interface Rencontre {
   dateAffichage?: string; // Ex: 'Du 25 au 27 décembre 2026'
   lieu: string; // Ex: 'Toulouse'
   adresse: string; // Ex: '424 Montgay, 31560 Nailloux, Toulouse'
-  dateLimite: string; // YYYY-MM-DD (ex: '2026-11-30')
-  dateLimiteAffichage?: string; // Ex: '30 novembre 2026'
+  dateLimite: string; // YYYY-MM-DD (ex: '2026-12-31')
+  dateLimiteAffichage?: string; // Ex: '31 décembre 2026'
   statut: RencontreStatut;
   isDefault?: boolean;
   bureauNotes?: string;

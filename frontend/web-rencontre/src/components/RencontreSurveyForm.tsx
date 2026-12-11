@@ -84,6 +84,9 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const isClosed = RencontreService.isSurveyClosed(rencontre);
+  const effectiveStatus = RencontreService.getEffectiveStatus(rencontre);
+
   const handleToggleDomaine = (domaine: string) => {
     if (domainesAide.includes(domaine)) {
       setDomainesAide(domainesAide.filter(d => d !== domaine));
@@ -95,6 +98,15 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (isClosed) {
+      setErrorMessage(
+        effectiveStatus === 'ARCHIVEE'
+          ? 'Ce formulaire a été archivé par le Bureau et n’accepte plus de réponses.'
+          : 'Ce formulaire de sondage est fermé et n’accepte plus de réponses.'
+      );
+      return;
+    }
 
     // Validations
     if (!nom.trim() || !prenom.trim()) {
@@ -221,6 +233,19 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
             <span className="text-[11px] text-blue-700">
               Envoyée le {new Date(existingResponseToEdit.dateReponse).toLocaleDateString('fr-FR')} — modifiez vos choix ci-dessous puis renvoyez la mise à jour.
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Closed Banner */}
+      {isClosed && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-950 p-4 rounded-2xl text-xs mb-6 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-extrabold block">
+              {effectiveStatus === 'ARCHIVEE' ? 'Formulaire archivé' : 'Formulaire fermé'}
+            </span>
+            <span>Les réponses et modifications ne sont plus acceptées pour cette rencontre.</span>
           </div>
         </div>
       )}
@@ -583,8 +608,8 @@ export const RencontreSurveyForm: React.FC<RencontreSurveyFormProps> = ({
 
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="py-3.5 px-6 bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white rounded-2xl text-xs sm:text-sm font-black shadow-md shadow-emerald-800/20 flex items-center gap-2 transition active:scale-98 cursor-pointer disabled:opacity-50"
+            disabled={isSubmitting || isClosed}
+            className="py-3.5 px-6 bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white rounded-2xl text-xs sm:text-sm font-black shadow-md shadow-emerald-800/20 flex items-center gap-2 transition active:scale-98 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Send className="w-4 h-4" />
             <span>

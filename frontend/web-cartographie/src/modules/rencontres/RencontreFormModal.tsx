@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Rencontre, RencontreStatut } from '@shared/types';
-import { X, Calendar, MapPin, Clock, Save, FileText, Sparkles } from 'lucide-react';
+import { RencontreService } from '../../services/rencontreService';
+import { X, Save } from 'lucide-react';
 
 interface RencontreFormModalProps {
   rencontre?: Rencontre | null;
@@ -21,7 +22,7 @@ export const RencontreFormModal: React.FC<RencontreFormModalProps> = ({
     rencontre?.description || "Grande rencontre annuelle des membres de l'association Mbok de France (MDF)."
   );
   const [messageAccueil, setMessageAccueil] = useState(
-    rencontre?.messageAccueil || `Assalamou 3aleykoum wa rahmatoullahi wa barakatouh ya Ikhwa,
+    rencontre?.messageAccueil || `السلام عليكم ورحمة الله وبركاته
 
 Nous avons le plaisir de vous annoncer la prochaine rencontre MDF.
 Afin de bien préparer l'événement, nous vous invitons à répondre à ce sondage de participation.`
@@ -31,13 +32,21 @@ Afin de bien préparer l'événement, nous vous invitons à répondre à ce sond
   const [dateAffichage, setDateAffichage] = useState(rencontre?.dateAffichage || 'Du 24 au 26 décembre 2027');
   const [lieu, setLieu] = useState(rencontre?.lieu || 'Toulouse');
   const [adresse, setAdresse] = useState(rencontre?.adresse || '424 Montgay, 31560 Nailloux, Toulouse');
-  const [dateLimite, setDateLimite] = useState(rencontre?.dateLimite || '2027-11-30');
-  const [dateLimiteAffichage, setDateLimiteAffichage] = useState(rencontre?.dateLimiteAffichage || '30 novembre 2027');
+  const [dateLimite, setDateLimite] = useState(rencontre?.dateLimite || '2026-12-31');
+  const [dateLimiteAffichage, setDateLimiteAffichage] = useState(rencontre?.dateLimiteAffichage || '31 décembre 2026');
   const [statut, setStatut] = useState<RencontreStatut>(rencontre?.statut || 'SONDAGE_OUVERT');
   const [isDefault, setIsDefault] = useState<boolean>(rencontre?.isDefault || false);
   const [bureauNotes, setBureauNotes] = useState(rencontre?.bureauNotes || '');
 
   if (!isOpen) return null;
+
+  const handleDateLimiteChange = (value: string) => {
+    setDateLimite(value);
+    const formatted = RencontreService.formatDateFr(value);
+    if (formatted) {
+      setDateLimiteAffichage(formatted);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +62,7 @@ Afin de bien préparer l'événement, nous vous invitons à répondre à ce sond
       lieu: lieu.trim(),
       adresse: adresse.trim(),
       dateLimite,
-      dateLimiteAffichage: dateLimiteAffichage.trim(),
+      dateLimiteAffichage: dateLimiteAffichage.trim() || RencontreService.formatDateFr(dateLimite),
       statut,
       isDefault,
       bureauNotes: bureauNotes.trim(),
@@ -128,18 +137,18 @@ Afin de bien préparer l'événement, nous vous invitons à répondre à ce sond
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Statut du cycle de vie *</label>
+              <label className="block font-bold text-slate-700 mb-1">État du formulaire *</label>
               <select
                 value={statut}
                 onChange={(e) => setStatut(e.target.value as RencontreStatut)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-xs font-bold bg-white outline-none"
               >
-                <option value="BROUILLON">Brouillon (Non visible)</option>
                 <option value="SONDAGE_OUVERT">Sondage ouvert (Actif)</option>
-                <option value="SONDAGE_FERME">Sondage fermé (Date limite passée)</option>
+                <option value="SONDAGE_FERME">Sondage fermé (Réponses bloquées)</option>
+                <option value="ARCHIVEE">Formulaire archivé</option>
                 <option value="PREPARATION">Préparation / Logistique</option>
                 <option value="TERMINEE">Rencontre terminée</option>
-                <option value="ARCHIVEE">Archivée</option>
+                <option value="BROUILLON">Brouillon (Non visible)</option>
               </select>
             </div>
           </div>
@@ -175,11 +184,11 @@ Afin de bien préparer l'événement, nous vous invitons à répondre à ce sond
               />
             </div>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Date limite réponse</label>
+              <label className="block font-bold text-slate-700 mb-1">Date limite réponse (indicative)</label>
               <input
                 type="date"
                 value={dateLimite}
-                onChange={(e) => setDateLimite(e.target.value)}
+                onChange={(e) => handleDateLimiteChange(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium outline-none"
               />
             </div>
@@ -202,7 +211,7 @@ Afin de bien préparer l'événement, nous vous invitons à répondre à ce sond
                 type="text"
                 value={dateLimiteAffichage}
                 onChange={(e) => setDateLimiteAffichage(e.target.value)}
-                placeholder="Ex: 30 novembre 2026"
+                placeholder="Ex: 31 décembre 2026"
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs outline-none"
               />
             </div>

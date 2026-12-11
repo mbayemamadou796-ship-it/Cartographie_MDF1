@@ -520,6 +520,8 @@ interface StatDetailModalProps {
   onSelectMemberDetails: (member: Member) => void;
   onSelectZoneDetails?: (zone: CustomZone) => void;
   onFilterOnMap?: (geo: { region?: string; departement?: string; ville?: string }) => void;
+  appName?: string;
+  associationName?: string;
 }
 
 export const StatDetailModal: React.FC<StatDetailModalProps> = ({
@@ -530,7 +532,9 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({
   onClose,
   onSelectMemberDetails,
   onSelectZoneDetails,
-  onFilterOnMap
+  onFilterOnMap,
+  appName = 'MDF Connect',
+  associationName = 'Mbok de France'
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItemName, setSelectedItemName] = useState<string | null>(null);
@@ -1041,7 +1045,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({
 
         {/* Modal Footer */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-500 shrink-0">
-          <span>MDF Connect — Mbok de France</span>
+          <span>{appName} — {associationName}</span>
           <button
             onClick={onClose}
             className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl transition-colors"

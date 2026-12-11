@@ -1,5 +1,10 @@
 import { UsefulDocument, DocumentCategory, DocumentPublishStatus, DocumentVersion } from '../types';
-import { deleteAttachmentsFromDB } from '../utils/attachmentStorage';
+import {
+  deleteAttachmentsFromDB,
+  downloadAttachment,
+  getAttachmentUrlFromDB,
+  saveAttachmentToDB
+} from '../utils/attachmentStorage';
 
 const DOCUMENTS_STORAGE_KEY = 'mbok_de_france_useful_docs_v1';
 
@@ -620,20 +625,34 @@ export class DocumentService {
   static createDocument(docData: Omit<UsefulDocument, 'id' | 'datePublication' | 'dateMiseAJour'>): UsefulDocument {
     const docs = this.getDocuments();
     const today = new Date().toISOString().split('T')[0];
+    const id = `doc-${Date.now()}`;
+    const { fileUrl, ...cleanData } = docData;
+
+    if (fileUrl) {
+      void saveAttachmentToDB({
+        id,
+        name: cleanData.fileName,
+        size: cleanData.fileSize,
+        type: cleanData.fileType,
+        url: fileUrl,
+        uploadedAt: new Date().toISOString()
+      });
+    }
+
     const newDoc: UsefulDocument = {
-      ...docData,
-      id: `doc-${Date.now()}`,
+      ...cleanData,
+      id,
       datePublication: today,
       dateMiseAJour: today,
       versionsHistorique: [
         {
-          id: `v-${docData.version || '1.0'}`,
-          version: docData.version || '1.0',
+          id: `v-${cleanData.version || '1.0'}`,
+          version: cleanData.version || '1.0',
           date: today,
           notes: 'Version initiale publiée',
-          fileName: docData.fileName,
-          fileSize: docData.fileSize,
-          authorName: docData.authorName || 'Administrateur MDF'
+          fileName: cleanData.fileName,
+          fileSize: cleanData.fileSize,
+          authorName: cleanData.authorName || 'Administrateur MDF'
         }
       ]
     };
@@ -647,9 +666,20 @@ export class DocumentService {
     const idx = docs.findIndex((d) => d.id === id);
     if (idx !== -1) {
       const today = new Date().toISOString().split('T')[0];
+      const { fileUrl, ...cleanUpdates } = updates;
+      if (fileUrl) {
+        void saveAttachmentToDB({
+          id,
+          name: cleanUpdates.fileName || docs[idx].fileName,
+          size: cleanUpdates.fileSize || docs[idx].fileSize,
+          type: cleanUpdates.fileType || docs[idx].fileType,
+          url: fileUrl,
+          uploadedAt: new Date().toISOString()
+        });
+      }
       docs[idx] = {
         ...docs[idx],
-        ...updates,
+        ...cleanUpdates,
         dateMiseAJour: today
       };
       this.saveDocuments(docs);
@@ -666,6 +696,18 @@ export class DocumentService {
     if (idx !== -1) {
       const doc = docs[idx];
       const today = new Date().toISOString().split('T')[0];
+
+      if (fileData.fileUrl) {
+        void saveAttachmentToDB({
+          id,
+          name: fileData.fileName,
+          size: fileData.fileSize,
+          type: fileData.fileType,
+          url: fileData.fileUrl,
+          uploadedAt: new Date().toISOString()
+        });
+      }
+
       const newVersionLog: DocumentVersion = {
         id: `v-${fileData.newVersion}`,
         version: fileData.newVersion,
@@ -673,8 +715,7 @@ export class DocumentService {
         notes: fileData.updateNotes || `Mise à jour du fichier (${fileData.fileName})`,
         fileName: fileData.fileName,
         fileSize: fileData.fileSize,
-        authorName: fileData.authorName || 'Administrateur MDF',
-        fileUrl: fileData.fileUrl
+        authorName: fileData.authorName || 'Administrateur MDF'
       };
 
       const versions = doc.versionsHistorique || [];
@@ -695,7 +736,6 @@ export class DocumentService {
         fileName: fileData.fileName,
         fileType: fileData.fileType,
         fileSize: fileData.fileSize || doc.fileSize,
-        fileUrl: fileData.fileUrl || doc.fileUrl,
         version: fileData.newVersion,
         dateMiseAJour: today,
         content: fileData.content || doc.content,
@@ -731,8 +771,21 @@ export class DocumentService {
     return docs;
   }
 
-  static downloadDocument(doc: UsefulDocument): void {
+  static async downloadDocument(doc: UsefulDocument): Promise<void> {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+    const storedUrl = doc.fileUrl || (await getAttachmentUrlFromDB(doc.id));
+    if (storedUrl) {
+      downloadAttachment({
+        id: doc.id,
+        name: doc.fileName || doc.name,
+        size: doc.fileSize,
+        type: doc.fileType,
+        url: storedUrl,
+        uploadedAt: doc.dateMiseAJour
+      });
+      return;
+    }
 
     const contentToDownload = doc.content || `=====================================================
 ASSOCIATION MBOK DE FRANCE (MDF) - DOCUMENT OFFICIEL
@@ -757,7 +810,7 @@ CONTENU DU DOCUMENT :
 =====================================================
 Document officiel certifié par l'Association Mbok de France (MDF).`;
 
-    const blob = new Blob([contentToDownload], { type: doc.fileType || 'text/plain;charset=utf-8' });
+    const blob = new Blob([contentToDownload], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

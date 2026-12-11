@@ -15,6 +15,7 @@ import {
   FrenchCommuneInfo 
 } from '../../../../shared/utils/frenchCommunes';
 import { DemandeService } from '../../../web-cartographie/src/services/demandeService';
+import { SettingsService } from '../../../web-cartographie/src/services/settingsService';
 import { LogoMbok } from '../../../web-cartographie/src/modules/parametres/LogoMbok';
 import { 
   UserPlus, 
@@ -43,51 +44,31 @@ import {
 interface FormulaireMemberViewProps {
   onSwitchToBureau?: () => void;
   logoUrl?: string;
+  appName?: string;
+  associationName?: string;
+  tagline?: string;
 }
 
 export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
   onSwitchToBureau,
-  logoUrl: propLogoUrl
+  logoUrl: propLogoUrl,
+  appName: propAppName,
+  associationName: propAssociationName,
+  tagline: propTagline
 }) => {
   const [activeTab, setActiveTab] = useState<'inscription' | 'update' | 'tracking'>('inscription');
-  
-  // Synchronized Logo URL state from prop or localStorage settings
-  const [effectiveLogoUrl, setEffectiveLogoUrl] = useState<string | undefined>(() => {
-    if (propLogoUrl) return propLogoUrl;
-    try {
-      const saved = localStorage.getItem('mbok_de_france_app_settings_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return parsed.logoUrl;
-      }
-    } catch {}
-    return undefined;
-  });
+  const [storedSettings, setStoredSettings] = useState(() => SettingsService.getSettings());
 
   useEffect(() => {
-    if (propLogoUrl !== undefined) {
-      setEffectiveLogoUrl(propLogoUrl);
-    }
-  }, [propLogoUrl]);
-
-  useEffect(() => {
-    const syncLogoSettings = () => {
-      try {
-        const saved = localStorage.getItem('mbok_de_france_app_settings_v1');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          setEffectiveLogoUrl(parsed.logoUrl);
-        }
-      } catch {}
-    };
-
-    window.addEventListener('storage', syncLogoSettings);
-    const interval = setInterval(syncLogoSettings, 1000);
-    return () => {
-      window.removeEventListener('storage', syncLogoSettings);
-      clearInterval(interval);
-    };
+    return SettingsService.subscribe((updated) => {
+      setStoredSettings(updated);
+    });
   }, []);
+
+  const effectiveLogoUrl = propLogoUrl !== undefined ? propLogoUrl : storedSettings.logoUrl;
+  const effectiveAppName = propAppName || storedSettings.appName || 'MDF Connect';
+  const effectiveAssociationName = propAssociationName || storedSettings.associationName || 'Mbok de France';
+  const effectiveTagline = propTagline !== undefined ? propTagline : storedSettings.tagline;
 
   // Dynamic fields configuration (automatically reloaded to reflect any admin field additions)
   const [fieldsSchema, setFieldsSchema] = useState<FormFieldSchema[]>(() => getAllFormFields());
@@ -501,13 +482,13 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
         <div className="bg-slate-900 text-slate-300 py-1.5 px-4 text-xs">
           <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-emerald-300">
-              MDF Connect – Espace membres
+              {effectiveAppName} – Espace membres
             </span>
             <button
               onClick={onSwitchToBureau}
               className="text-emerald-400 hover:text-emerald-300 font-bold flex items-center gap-1.5 hover:underline cursor-pointer transition-all"
             >
-              <span>Basculer vers MDF Connect (Bureau)</span>
+              <span>Basculer vers {effectiveAppName} (Bureau)</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -522,9 +503,10 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
               size="sm"
               showText={true}
               showBadge={true}
-              appTitle="MDF Connect"
+              appTitle={effectiveAppName}
               badgeLabel="Espace membres"
-              tagline="Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France."
+              associationName={effectiveAssociationName}
+              tagline={effectiveTagline}
               logoUrl={effectiveLogoUrl}
             />
           </div>
@@ -535,8 +517,8 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
               className="inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-xs rounded-xl border border-emerald-300 shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0 ml-auto"
             >
               <span>🗺️</span>
-              <span className="hidden sm:inline">Retour à MDF Connect</span>
-              <span className="sm:hidden">MDF Connect</span>
+              <span className="hidden sm:inline">Retour à {effectiveAppName}</span>
+              <span className="sm:hidden">{effectiveAppName}</span>
             </button>
           )}
         </div>
@@ -866,7 +848,7 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
             <div className="bg-white rounded-3xl p-6 border border-emerald-200 shadow-sm space-y-4">
               <div className="border-b border-emerald-100 pb-3">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
-                  MDF Connect – Espace membres
+                  {effectiveAppName} – Espace membres
                 </span>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 font-['Outfit'] flex items-center gap-2">
                   <UserPlus className="w-6 h-6 text-emerald-600" />
@@ -1356,10 +1338,12 @@ export const FormulaireMemberView: React.FC<FormulaireMemberViewProps> = ({
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 py-6 border-t border-slate-800 text-xs text-center mt-auto">
         <div className="max-w-6xl mx-auto px-4 space-y-1">
-          <p className="font-bold text-slate-300">MDF Connect – Espace membres • Mbok de France</p>
-          <p className="text-[11px] text-slate-500">
-            Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.
-          </p>
+          <p className="font-bold text-slate-300">{effectiveAppName} – Espace membres • {effectiveAssociationName}</p>
+          {effectiveTagline && (
+            <p className="text-[11px] text-slate-500">
+              {effectiveTagline}
+            </p>
+          )}
         </div>
       </footer>
     </div>

@@ -234,7 +234,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   };
 
   const handleDownload = (doc: UsefulDocument) => {
-    DocumentService.downloadDocument(doc);
+    void DocumentService.downloadDocument(doc);
     onShowToast(`Téléchargement de "${doc.fileName}" (v${doc.version}) démarré.`);
   };
 

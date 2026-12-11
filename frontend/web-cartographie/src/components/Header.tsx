@@ -29,7 +29,7 @@ export const Header: React.FC<HeaderProps> = ({
   logoUrl,
   appName = 'MDF Connect',
   associationName,
-  tagline,
+  tagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.',
   onEditLogoClick,
   currentUser,
   onLogout,
@@ -44,7 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           
           {/* Brand Logo & Name */}
-          <div className="flex items-center gap-3 min-w-0 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 max-w-xl">
             <LogoMbok
               size="sm"
               showText={true}
@@ -52,9 +52,9 @@ export const Header: React.FC<HeaderProps> = ({
               editable={userRole === 'admin'}
               onEditClick={userRole === 'admin' ? onEditLogoClick : undefined}
               appTitle={appName}
-              badgeLabel={associationName || 'Mbok de France'}
+              badgeLabel="Espace Bureau"
               associationName={associationName}
-              tagline="au service de la fraternité !"
+              tagline={tagline}
             />
           </div>
 
@@ -66,10 +66,10 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={() => onSwitchPortal('formulaire')}
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-black rounded-xl border border-emerald-400/40 shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                title="Ouvrir MDF Connect – Espace membres (Inscription & mise à jour de la base de données)"
+                title={`Ouvrir ${appName} – Espace membres (Inscription & mise à jour de la base de données)`}
               >
                 <span className="text-sm">📝</span>
-                <span className="hidden 2xl:inline font-['Outfit'] font-black tracking-wide">MDF Connect – Espace membres</span>
+                <span className="hidden 2xl:inline font-['Outfit'] font-black tracking-wide">{appName} – Espace membres</span>
                 <span className="2xl:hidden font-['Outfit'] font-black">Espace membres</span>
                 <ExternalLink className="w-3 h-3 text-emerald-100 ml-0.5 shrink-0" />
               </button>
@@ -80,10 +80,10 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={() => onSwitchPortal('rencontre')}
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-gradient-to-r from-emerald-800 via-teal-900 to-emerald-950 hover:from-emerald-700 hover:to-teal-800 text-white text-xs font-black rounded-xl border border-emerald-500/40 shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                title="Ouvrir MDF Connect – Rencontres (Sondage et organisation des rencontres)"
+                title={`Ouvrir ${appName} – Rencontres (Sondage et organisation des rencontres)`}
               >
                 <span className="text-sm">🕌</span>
-                <span className="hidden 2xl:inline font-['Outfit'] font-black tracking-wide">MDF Connect – Rencontres</span>
+                <span className="hidden 2xl:inline font-['Outfit'] font-black tracking-wide">{appName} – Rencontres</span>
                 <span className="2xl:hidden font-['Outfit'] font-black">Rencontres</span>
                 <ExternalLink className="w-3 h-3 text-emerald-300 ml-0.5 shrink-0" />
               </button>

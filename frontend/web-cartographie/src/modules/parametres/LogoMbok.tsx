@@ -15,6 +15,59 @@ interface LogoMbokProps {
   tagline?: string;
 }
 
+export const BrandAppName: React.FC<{ title?: string }> = ({ title = 'MDF Connect' }) => {
+  const cleanTitle = title.trim() || 'MDF Connect';
+
+  // 1. Multi-word title (e.g. "MDF Connect", "Mbok de France", "Portail Bureau")
+  const words = cleanTitle.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const splitIdx = Math.floor(words.length / 2);
+    const firstPart = words.slice(0, splitIdx).join(' ');
+    const secondPart = words.slice(splitIdx).join(' ');
+    return (
+      <>
+        <span className="text-slate-950">{firstPart}</span>{' '}
+        <span className="text-[#10a352]">{secondPart}</span>
+      </>
+    );
+  }
+
+  // 2. Hyphen or underscore separator (e.g. "MDF-Connect", "Mbok_Portal")
+  const sepMatch = cleanTitle.match(/^([^\-_]+)([\-_].+)$/);
+  if (sepMatch) {
+    return (
+      <>
+        <span className="text-slate-950">{sepMatch[1]}</span>
+        <span className="text-[#10a352]">{sepMatch[2]}</span>
+      </>
+    );
+  }
+
+  // 3. CamelCase / PascalCase single word (e.g. "MbokConnect", "MdfPortail")
+  const camelMatch = cleanTitle.match(/^([A-Z]?[a-z0-9]+)([A-Z].*)$/);
+  if (camelMatch) {
+    return (
+      <>
+        <span className="text-slate-950">{camelMatch[1]}</span>
+        <span className="text-[#10a352]">{camelMatch[2]}</span>
+      </>
+    );
+  }
+
+  // 4. Plain single word fallback (e.g. "MDF", "Fraternité")
+  if (cleanTitle.length >= 2) {
+    const half = Math.ceil(cleanTitle.length / 2);
+    return (
+      <>
+        <span className="text-slate-950">{cleanTitle.slice(0, half)}</span>
+        <span className="text-[#10a352]">{cleanTitle.slice(half)}</span>
+      </>
+    );
+  }
+
+  return <span className="text-slate-950">{cleanTitle}</span>;
+};
+
 export const LogoMbok: React.FC<LogoMbokProps> = ({
   size = 'md',
   showText = true,
@@ -36,26 +89,6 @@ export const LogoMbok: React.FC<LogoMbokProps> = ({
   }[size];
 
   const effectiveBadge = badgeLabel || associationName;
-
-  // Render title with styled accent
-  const renderTitle = () => {
-    const cleanTitle = appTitle.trim();
-    if (cleanTitle === 'MDF Connect') {
-      return (
-        <>
-          MDF <span className="text-[#3fb222]">Connect</span>
-        </>
-      );
-    }
-    if (cleanTitle === 'Mbok de France') {
-      return (
-        <>
-          Mbok <span className="text-[#3fb222]">de France</span>
-        </>
-      );
-    }
-    return cleanTitle;
-  };
 
   return (
     <div className={`flex items-center gap-3 min-w-0 ${className}`}>
@@ -141,21 +174,21 @@ export const LogoMbok: React.FC<LogoMbokProps> = ({
       {showText && (
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-2 flex-nowrap">
-            <h1 className={`font-extrabold tracking-tight text-emerald-950 whitespace-nowrap ${dimensions.title} font-['Outfit']`}>
-              {renderTitle()}
+            <h1 className={`font-extrabold tracking-tight text-slate-950 whitespace-nowrap ${dimensions.title} font-['Outfit']`}>
+              <BrandAppName title={appTitle} />
             </h1>
             {showBadge && effectiveBadge && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#3fb222]/15 text-[#2b7e16] border border-[#3fb222]/30 shadow-xs whitespace-nowrap shrink-0 hidden sm:inline-flex">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#10a352]/12 text-[#0d8c46] border border-[#10a352]/25 shadow-xs whitespace-nowrap shrink-0 hidden sm:inline-flex">
                 {effectiveBadge}
               </span>
             )}
           </div>
           {tagline && (
             <p
-              className={`leading-snug max-w-2xl ${dimensions.motto} ${
+              className={`leading-snug max-w-md lg:max-w-xl ${dimensions.motto} ${
                 tagline.trim().toLowerCase() === 'au service de la fraternité !'
-                  ? 'italic font-semibold text-[#2b7e16]/90 tracking-wide whitespace-nowrap'
-                  : 'text-emerald-800/90 font-medium'
+                  ? 'italic font-semibold text-[#10a352]/90 tracking-wide'
+                  : 'text-slate-700 font-medium'
               }`}
             >
               {tagline}

@@ -41,6 +41,7 @@ import { MandatsView } from '../modules/mandats/MandatsView';
 import { DocumentsView } from '../modules/documents/DocumentsView';
 import { RencontresView } from '../modules/rencontres/RencontresView';
 import { RencontreService } from '../services/rencontreService';
+import { SettingsService } from '../services/settingsService';
 import { AppRencontre } from '../../../web-rencontre/src/app/AppRencontre';
 import { AppReferent } from '../../../web-referent/src/app/AppReferent';
 import { CheckCircle2, MapPin, Users, ArrowRight, Layers, FileText, ExternalLink, ClipboardList } from 'lucide-react';
@@ -49,7 +50,6 @@ const LOCAL_STORAGE_KEY = 'mbok_de_france_members_v1';
 const LOCAL_STORAGE_MEMBERS_INITIALIZED_KEY = 'mbok_de_france_members_initialized_v1';
 const LOCAL_STORAGE_MEMBERS_DELETED_IDS_KEY = 'mbok_de_france_members_deleted_v1';
 const LOCAL_STORAGE_UPDATE_KEY = 'mbok_de_france_last_update_v1';
-const LOCAL_STORAGE_SETTINGS_KEY = 'mbok_de_france_app_settings_v1';
 const LOCAL_STORAGE_ZONES_KEY = 'mbok_de_france_custom_zones_v1';
 const LOCAL_STORAGE_ZONES_INITIALIZED_KEY = 'mbok_de_france_zones_initialized_v1';
 const LOCAL_STORAGE_ZONES_DELETED_IDS_KEY = 'mbok_de_france_zones_deleted_v1';
@@ -227,44 +227,17 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('directory');
 
   // App Settings State
-  const [appSettings, setAppSettings] = useState<AppSettings>(() => {
-    const defaultTagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.';
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const migratedAppName =
-          !parsed.appName || parsed.appName === 'Cartographie MDF'
-            ? 'MDF Connect'
-            : parsed.appName;
-        const migratedTagline =
-          !parsed.tagline || parsed.tagline === 'au service de la fraternité !'
-            ? defaultTagline
-            : parsed.tagline;
-        return {
-          ...parsed,
-          appName: migratedAppName,
-          tagline: migratedTagline
-        };
-      }
-    } catch {}
-    return {
-      appName: 'MDF Connect',
-      associationName: 'Mbok de France',
-      tagline: defaultTagline,
-      defaultCountry: 'France',
-      mapDefaultZoom: 6
-    };
-  });
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => SettingsService.getSettings());
+
+  useEffect(() => {
+    return SettingsService.subscribe((updated) => {
+      setAppSettings(updated);
+    });
+  }, []);
 
   const handleUpdateSettings = (newSettings: Partial<AppSettings>) => {
-    setAppSettings((prev) => {
-      const updated = { ...prev, ...newSettings };
-      try {
-        localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    const saved = SettingsService.saveSettings(newSettings);
+    setAppSettings(saved);
   };
 
   // Members State with LocalStorage Persistence
@@ -533,9 +506,9 @@ export default function App() {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     if (appMode === 'formulaire') {
-      document.title = `MDF Connect – Espace membres | ${appSettings.associationName}`;
+      document.title = `${appSettings.appName} – Espace membres | ${appSettings.associationName}`;
     } else if (appMode === 'rencontre') {
-      document.title = `MDF Connect – Rencontres | ${appSettings.associationName}`;
+      document.title = `${appSettings.appName} – Rencontres | ${appSettings.associationName}`;
     } else if (appMode === 'referent') {
       document.title = `${appSettings.appName} — Portail Référent | ${appSettings.associationName}`;
     } else if (appMode === 'admin') {
@@ -1950,12 +1923,28 @@ export default function App() {
 
   // Public Member Form Application (Accessible directly via ?app=formulaire or /formulaire without requiring login)
   if (appMode === 'formulaire') {
-    return <AppFormulaire onSwitchToBureau={() => switchAppMode('cartographie')} logoUrl={appSettings.logoUrl} />;
+    return (
+      <AppFormulaire
+        onSwitchToBureau={() => switchAppMode('cartographie')}
+        logoUrl={appSettings.logoUrl}
+        appName={appSettings.appName}
+        associationName={appSettings.associationName}
+        tagline={appSettings.tagline}
+      />
+    );
   }
 
   // Public Rencontre Survey Application (Accessible directly via ?app=rencontre or /rencontre without requiring login)
   if (appMode === 'rencontre') {
-    return <AppRencontre onSwitchToBureau={() => switchAppMode('cartographie')} logoUrl={appSettings.logoUrl} />;
+    return (
+      <AppRencontre
+        onSwitchToBureau={() => switchAppMode('cartographie')}
+        logoUrl={appSettings.logoUrl}
+        appName={appSettings.appName}
+        associationName={appSettings.associationName}
+        tagline={appSettings.tagline}
+      />
+    );
   }
 
   if (!currentUser) {
@@ -1978,6 +1967,7 @@ export default function App() {
         members={members}
         customZones={customZones}
         reports={weeklyReports}
+        appSettings={appSettings}
         onUpdateReports={setWeeklyReports}
         onLogout={handleLogout}
         onSwitchPortal={switchAppMode}
@@ -2052,6 +2042,7 @@ export default function App() {
             members={scopedMembers}
             customZones={customZones}
             users={users}
+            appName={appSettings.appName}
             onShowToast={showToast}
             onOpenPublicSurvey={(rencontreId) => {
               switchAppMode('rencontre');
@@ -2071,6 +2062,9 @@ export default function App() {
               userRole={userRole}
               referentZoneNames={referentZoneNames}
               referentUser={currentUser}
+              appName={appSettings.appName}
+              associationName={appSettings.associationName}
+              tagline={appSettings.tagline}
               onSelectQualityFilter={(qf) => {
                 handleFilterChange({ qualityFilter: qf });
                 setActiveTab('directory');
@@ -2243,6 +2237,7 @@ export default function App() {
             members={members}
             customZones={customZones}
             userRole={userRole}
+            appName={appSettings.appName}
             onValiderDemande={handleValiderDemande}
             onRefuserDemande={handleRefuserDemande}
             onDeleteDemande={handleDeleteDemande}
@@ -2255,6 +2250,7 @@ export default function App() {
             currentRole={userRole}
             users={users}
             customZones={customZones}
+            appName={appSettings.appName}
             onAddUser={handleAddUser}
             onUpdateUser={handleUpdateUser}
             onDeleteUser={handleDeleteUser}

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { LogoMDF } from './LogoMDF';
 import { DemandeMember } from '@shared/types';
 import { DemandeService } from '../../../web-cartographie/src/services/demandeService';
+import { SettingsService } from '../../../web-cartographie/src/services/settingsService';
 import { CheckCircle2, ArrowRight, RotateCcw, ShieldCheck } from 'lucide-react';
 
 interface GoogleFormRegistrationProps {
@@ -11,6 +12,12 @@ interface GoogleFormRegistrationProps {
 export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
   onSwitchToBureau
 }) => {
+  const [appSettings, setAppSettings] = useState(() => SettingsService.getSettings());
+
+  useEffect(() => {
+    return SettingsService.subscribe(setAppSettings);
+  }, []);
+
   const [formData, setFormData] = useState({
     prenom: '',
     nom: '',
@@ -103,13 +110,13 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
         <div className="max-w-2xl mx-auto mb-4 flex items-center justify-between bg-white/90 backdrop-blur-xs px-4 py-2 rounded-xl border border-[#d2dcb8] shadow-2xs text-xs">
           <span className="text-[#3c4043] font-medium flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#80b31d] animate-pulse" />
-            MDF Connect – Espace membres
+            {appSettings.appName} – Espace membres
           </span>
           <button
             onClick={onSwitchToBureau}
             className="text-[#618a10] hover:text-[#436109] font-bold flex items-center gap-1 hover:underline transition-all"
           >
-            <span>Accéder à MDF Connect (Bureau)</span>
+            <span>Accéder à {appSettings.appName} (Bureau)</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -125,7 +132,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
               <div className="flex items-center gap-3">
                 <LogoMDF size="sm" showText={false} />
                 <h1 className="text-2xl font-normal text-[#202124]">
-                  MDF Connect – Espace membres
+                  {appSettings.appName} – Espace membres
                 </h1>
               </div>
 
@@ -164,7 +171,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
                     className="text-[#3c4043] hover:text-[#202124] hover:underline flex items-center gap-1.5 ml-auto"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-[#72a118]" />
-                    <span>Espace MDF Connect (Bureau)</span>
+                    <span>Espace {appSettings.appName} (Bureau)</span>
                   </button>
                 )}
               </div>
@@ -186,11 +193,13 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
                 <LogoMDF size="lg" showText={false} />
                 <div>
                   <h2 className="text-xl font-bold text-[#202124] tracking-tight">
-                    MDF Connect – Espace membres
+                    {appSettings.appName} – Espace membres
                   </h2>
-                  <p className="text-xs font-semibold text-[#618a10]">
-                    Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.
-                  </p>
+                  {appSettings.tagline && (
+                    <p className="text-xs font-semibold text-[#618a10]">
+                      {appSettings.tagline}
+                    </p>
+                  )}
                   <p className="text-[11px] text-[#5f6368] mt-1">
                     Formulaire officiel d'inscription et de mise à jour des membres.
                   </p>
@@ -472,7 +481,7 @@ export const GoogleFormRegistration: React.FC<GoogleFormRegistrationProps> = ({
 
           {/* Google Form Footer Signature */}
           <div className="text-center text-[11px] text-[#5f6368] space-y-1 pb-8">
-            <p>Formulaire officiel de recensement Mbok de France — Association Nationale.</p>
+            <p>Formulaire officiel de recensement {appSettings.associationName} — Association Nationale.</p>
             <p className="text-[10px] text-[#80868b]">
               Ne transmettez jamais votre mot de passe via ce formulaire.
             </p>

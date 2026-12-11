@@ -13,9 +13,12 @@ import {
   ShieldCheck, 
   ExternalLink,
   Search,
-  Edit3
+  Edit3,
+  Lock,
+  Archive
 } from 'lucide-react';
 import { Rencontre, RencontreResponse } from '@shared/types';
+import { RencontreService } from '../../../web-cartographie/src/services/rencontreService';
 
 interface RencontreHomeViewProps {
   rencontre: Rencontre;
@@ -27,6 +30,7 @@ interface RencontreHomeViewProps {
   onOpenQrCode: () => void;
   onCheckMyResponse: () => void;
   onSwitchToBureau?: () => void;
+  appName?: string;
 }
 
 export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
@@ -38,9 +42,11 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
   onEditMyResponse,
   onOpenQrCode,
   onCheckMyResponse,
-  onSwitchToBureau
+  onSwitchToBureau,
+  appName = 'MDF Connect'
 }) => {
-  const isClosed = rencontre.statut === 'SONDAGE_FERME' || rencontre.statut === 'TERMINEE' || rencontre.statut === 'ARCHIVEE';
+  const effectiveStatus = RencontreService.getEffectiveStatus(rencontre);
+  const isClosed = RencontreService.isSurveyClosed(rencontre);
 
   return (
     <div className="space-y-6 max-w-3xl mx-auto animate-in fade-in duration-300">
@@ -54,19 +60,21 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
 
         {/* Top Status & Year Badge */}
         <div className="flex items-center justify-between gap-2 mb-4 relative z-10 flex-wrap">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold shadow-2xs">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold shadow-2xs">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            <span>MDF Connect – Rencontres • Édition {rencontre.annee}</span>
+            <span>{appName} – Rencontres • Édition {rencontre.annee}</span>
           </div>
 
-          <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-            rencontre.statut === 'SONDAGE_OUVERT'
+          <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap shrink-0 ${
+            effectiveStatus === 'SONDAGE_OUVERT'
               ? 'bg-emerald-600 text-white'
-              : rencontre.statut === 'PREPARATION'
+              : effectiveStatus === 'SONDAGE_FERME'
+              ? 'bg-amber-600 text-white'
+              : effectiveStatus === 'PREPARATION'
               ? 'bg-blue-600 text-white'
               : 'bg-slate-600 text-white'
           }`}>
-            {rencontre.statut === 'SONDAGE_OUVERT' ? 'Sondage Ouvert' : rencontre.statut}
+            {RencontreService.getStatusLabel(rencontre)}
           </span>
         </div>
 
@@ -100,7 +108,7 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
           </p>
         </div>
 
-        {/* Event Key Info Grid (2 columns without date limite) */}
+        {/* Event Key Info Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 relative z-10">
           
           <div className="bg-white p-4 rounded-2xl border border-emerald-100 shadow-2xs">
@@ -124,6 +132,33 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
           </div>
 
         </div>
+
+        {/* Closed / Archived Notice Banner */}
+        {isClosed && (
+          <div className={`relative z-10 mb-6 rounded-2xl p-4 border flex items-start gap-3 ${
+            effectiveStatus === 'ARCHIVEE'
+              ? 'bg-slate-100 border-slate-300 text-slate-800'
+              : 'bg-amber-50 border-amber-300 text-amber-950'
+          }`}>
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              effectiveStatus === 'ARCHIVEE' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800'
+            }`}>
+              {effectiveStatus === 'ARCHIVEE' ? <Archive className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            </div>
+            <div className="space-y-0.5 text-xs">
+              <p className="font-black text-sm">
+                {effectiveStatus === 'ARCHIVEE'
+                  ? 'Formulaire archivé'
+                  : 'Sondage fermé par le Bureau'}
+              </p>
+              <p className="opacity-90 leading-relaxed">
+                {effectiveStatus === 'ARCHIVEE'
+                  ? 'Ce formulaire a été archivé par le Bureau. Les nouvelles réponses et modifications ne sont plus acceptées.'
+                  : "Ce formulaire est actuellement fermé par le Bureau. Vous pouvez consulter une réponse déjà enregistrée, mais les envois et modifications sont désactivés."}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Saved My Response Summary Card */}
         {myResponse && (
@@ -222,6 +257,7 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (isClosed) return;
               if (myResponse && onEditMyResponse) {
                 onEditMyResponse(myResponse);
               } else {
@@ -229,14 +265,23 @@ export const RencontreHomeView: React.FC<RencontreHomeViewProps> = ({
               }
             }}
             disabled={isClosed}
-            className={`w-full py-4 px-6 rounded-2xl text-base sm:text-lg font-black flex items-center justify-center gap-3 transition-all shadow-md active:scale-98 cursor-pointer ${
+            className={`w-full py-4 px-6 rounded-2xl text-base sm:text-lg font-black flex items-center justify-center gap-3 transition-all shadow-md ${
               isClosed
-                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                : 'bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white shadow-emerald-800/25 hover:shadow-lg'
+                ? 'bg-slate-200 text-slate-500 cursor-not-allowed shadow-none'
+                : 'active:scale-98 cursor-pointer bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white shadow-emerald-800/25 hover:shadow-lg'
             }`}
           >
-            <span>{myResponse ? '✏️ Modifier ma réponse au sondage' : '✍️ Répondre au sondage'}</span>
-            <ArrowRight className="w-5 h-5 text-emerald-300" />
+            {isClosed ? (
+              <>
+                {effectiveStatus === 'ARCHIVEE' ? <Archive className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+                <span>{effectiveStatus === 'ARCHIVEE' ? 'Formulaire archivé' : 'Sondage fermé'}</span>
+              </>
+            ) : (
+              <>
+                <span>{myResponse ? '✏️ Modifier ma réponse au sondage' : '✍️ Répondre au sondage'}</span>
+                <ArrowRight className="w-5 h-5 text-emerald-300" />
+              </>
+            )}
           </button>
 
           {/* Sub actions */}

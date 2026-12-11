@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserCheck, FileText, Info, HelpCircle, ArrowRight, Layers } from 'lucide-react';
+import { SettingsService } from '../../../web-cartographie/src/services/settingsService';
 
 interface HeaderFormulaireProps {
   activeTab: 'accueil' | 'inscription' | 'mise-a-jour' | 'confirmation' | 'informations';
@@ -12,6 +13,12 @@ export const HeaderFormulaire: React.FC<HeaderFormulaireProps> = ({
   onNavigate,
   onSwitchToBureau
 }) => {
+  const [settings, setSettings] = useState(() => SettingsService.getSettings());
+
+  useEffect(() => {
+    return SettingsService.subscribe(setSettings);
+  }, []);
+
   return (
     <header className="bg-slate-900 text-white border-b border-emerald-800/40 sticky top-0 z-30 shadow-md">
       {/* Top Banner Switcher for AI Studio Preview */}
@@ -19,13 +26,13 @@ export const HeaderFormulaire: React.FC<HeaderFormulaireProps> = ({
         <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-emerald-950 text-emerald-300 py-1.5 px-4 text-xs font-semibold flex items-center justify-between border-b border-emerald-900/50">
           <span className="flex items-center gap-1.5 text-[11px]">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            MDF Connect – Espace membres • Mbok de France
+            {settings.appName} – Espace membres • {settings.associationName}
           </span>
           <button
             onClick={onSwitchToBureau}
             className="hover:text-white bg-emerald-800/40 hover:bg-emerald-700/50 text-emerald-200 px-2.5 py-0.5 rounded-md border border-emerald-700/50 transition-all flex items-center gap-1 text-[11px] font-bold"
           >
-            <span>Passer à MDF Connect (Bureau)</span>
+            <span>Passer à {settings.appName} (Bureau)</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>
@@ -43,10 +50,10 @@ export const HeaderFormulaire: React.FC<HeaderFormulaireProps> = ({
             </div>
             <div>
               <div className="font-black text-lg font-['Outfit'] tracking-tight text-white group-hover:text-emerald-300 transition-colors">
-                MDF Connect – Espace membres
+                {settings.appName} – Espace membres
               </div>
               <div className="text-[10px] text-emerald-400 font-bold tracking-widest uppercase">
-                Mbok de France • Inscriptions & Mises à jour
+                {settings.associationName} • Inscriptions & Mises à jour
               </div>
             </div>
           </div>

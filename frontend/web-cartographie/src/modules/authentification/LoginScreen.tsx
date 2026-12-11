@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { LogoMbok } from '../parametres/LogoMbok';
+import { BrandAppName, LogoMbok } from '../parametres/LogoMbok';
 import { Lock, User, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 
 export type LoginResult = boolean | { success: boolean; error?: string };
@@ -105,14 +105,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             tagline={tagline}
             className="mb-3"
           />
-          <h1 className="text-2xl sm:text-[26px] font-black text-slate-900 font-['Outfit'] tracking-tight">
-            {appName === 'MDF Connect' ? (
-              <>
-                MDF <span className="text-[#10a352]">Connect</span>
-              </>
-            ) : (
-              appName
-            )}
+          <h1 className="text-2xl sm:text-[26px] font-black text-slate-950 font-['Outfit'] tracking-tight">
+            <BrandAppName title={appName} />
           </h1>
           <p className="text-xs text-slate-500 mt-1.5 max-w-sm leading-relaxed">
             {tagline}

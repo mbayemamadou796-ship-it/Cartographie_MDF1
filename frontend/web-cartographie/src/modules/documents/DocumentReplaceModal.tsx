@@ -25,6 +25,7 @@ export const DocumentReplaceModal: React.FC<DocumentReplaceModalProps> = ({
   const [fileName, setFileName] = useState('');
   const [fileType, setFileType] = useState('application/pdf');
   const [fileSize, setFileSize] = useState<number>(0);
+  const [fileUrl, setFileUrl] = useState<string | undefined>(undefined);
   const [newVersion, setNewVersion] = useState(() => {
     // Attempt automatic version increment (e.g. 1.0 -> 1.1 or 2.1 -> 2.2)
     const current = document.version || '1.0';
@@ -44,6 +45,13 @@ export const DocumentReplaceModal: React.FC<DocumentReplaceModalProps> = ({
       setFileName(file.name);
       setFileType(file.type || 'application/pdf');
       setFileSize(file.size);
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        if (typeof ev.target?.result === 'string') {
+          setFileUrl(ev.target.result);
+        }
+      };
+      reader.readAsDataURL(file);
     }
   };
 
@@ -55,6 +63,7 @@ export const DocumentReplaceModal: React.FC<DocumentReplaceModalProps> = ({
       fileName: fileName.trim(),
       fileType,
       fileSize: fileSize || document.fileSize,
+      fileUrl,
       newVersion: newVersion.trim(),
       updateNotes: updateNotes.trim() || `Mise à jour v${newVersion}`
     });

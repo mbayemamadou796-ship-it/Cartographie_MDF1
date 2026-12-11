@@ -1,25 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UsefulDocument } from '../../types';
 import { 
   X, 
   Download, 
   FileText, 
-  Calendar, 
-  Tag, 
   ShieldCheck, 
   BookOpen, 
-  Layers, 
   CheckCircle2, 
   Copy, 
   Printer, 
   Maximize2, 
   Minimize2,
-  ExternalLink,
   Info,
   Clock,
-  Eye
+  Tag
 } from 'lucide-react';
 import { DocumentService } from '../../services/documentService';
+import { getAttachmentUrlFromDB } from '../../utils/attachmentStorage';
+import { ExtractedFilePreview, extractPreviewFromDataUrl } from '../../utils/fileContentPreview';
 
 interface DocumentPreviewModalProps {
   isOpen: boolean;
@@ -37,6 +35,40 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const [activeTab, setActiveTab] = useState<'content' | 'info'>('content');
   const [copied, setCopied] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [filePreview, setFilePreview] = useState<ExtractedFilePreview | null>(null);
+  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
+
+  useEffect(() => {
+    if (!isOpen || !doc) {
+      setFilePreview(null);
+      return;
+    }
+    let createdBlobUrl: string | undefined;
+    let active = true;
+
+    const load = async () => {
+      try {
+        const storedUrl = doc.fileUrl || (await getAttachmentUrlFromDB(doc.id));
+        if (!active || !storedUrl) return;
+        const extracted = await extractPreviewFromDataUrl(storedUrl, doc.fileName, doc.fileType);
+        if (!active) {
+          if (extracted.blobUrl) URL.revokeObjectURL(extracted.blobUrl);
+          return;
+        }
+        createdBlobUrl = extracted.blobUrl;
+        setFilePreview(extracted);
+      } catch {
+        if (active) setFilePreview(null);
+      }
+    };
+
+    void load();
+
+    return () => {
+      active = false;
+      if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+    };
+  }, [isOpen, doc]);
 
   if (!isOpen) return null;
 
@@ -91,7 +123,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   };
 
   const handleDownloadClick = () => {
-    DocumentService.downloadDocument(doc);
+    void DocumentService.downloadDocument(doc);
     if (onDownload) onDownload();
   };
 
@@ -228,21 +260,84 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </p>
               </div>
 
-              {/* Document Text Body */}
-              <div className="prose prose-slate max-w-none text-xs sm:text-sm text-slate-800 leading-relaxed space-y-4 bg-slate-50/50 p-4 sm:p-6 rounded-xl border border-slate-200/80 font-sans">
-                {doc.content ? (
-                  <div className="whitespace-pre-wrap font-sans text-slate-800">
-                    {doc.content}
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <p className="font-semibold text-slate-900">{doc.description}</p>
-                    <div className="p-4 bg-emerald-50 text-emerald-900 rounded-xl border border-emerald-200">
-                      Ce document est certifié par l'Association Mbok de France. Vous pouvez télécharger le fichier original complet ({doc.fileName}) ci-dessous.
+              {/* Document Body / Uploaded File Preview */}
+              {filePreview?.kind === 'image' && filePreview.blobUrl ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex items-center justify-center">
+                  <img src={filePreview.blobUrl} alt={doc.name} className="max-h-[480px] rounded-lg object-contain" />
+                </div>
+              ) : filePreview?.kind === 'pdf' && filePreview.blobUrl ? (
+                <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-100 h-[480px]">
+                  <object data={filePreview.blobUrl} type="application/pdf" className="w-full h-full">
+                    <iframe title={doc.name} src={filePreview.blobUrl} className="w-full h-full border-0" />
+                  </object>
+                </div>
+              ) : filePreview?.kind === 'excel' && filePreview.sheets && filePreview.sheets.length > 0 ? (
+                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                  {filePreview.sheets.length > 1 && (
+                    <div className="flex items-center gap-1.5 p-2 bg-slate-50 border-b border-slate-200 overflow-x-auto">
+                      {filePreview.sheets.map((s, idx) => (
+                        <button
+                          key={s.name}
+                          type="button"
+                          onClick={() => setActiveSheetIdx(idx)}
+                          className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                            idx === activeSheetIdx
+                              ? 'bg-emerald-800 text-white'
+                              : 'bg-white text-slate-700 border border-slate-200'
+                          }`}
+                        >
+                          {s.name}
+                        </button>
+                      ))}
                     </div>
+                  )}
+                  <div className="overflow-auto max-h-[400px]">
+                    <table className="min-w-full text-xs text-left border-collapse">
+                      <tbody>
+                        {(filePreview.sheets[activeSheetIdx]?.rows || []).map((row, rIdx) => (
+                          <tr key={rIdx} className={rIdx === 0 ? 'bg-slate-100 font-semibold' : 'border-t border-slate-200'}>
+                            {row.map((cell, cIdx) => (
+                              <td key={cIdx} className="px-3 py-2 border-r border-slate-200/70 whitespace-nowrap">
+                                {cell || '—'}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                )}
-              </div>
+                </div>
+              ) : filePreview?.kind === 'word' && filePreview.text ? (
+                <div className="bg-slate-50/50 p-4 sm:p-6 rounded-xl border border-slate-200/80 whitespace-pre-wrap text-xs sm:text-sm text-slate-800 leading-relaxed">
+                  {filePreview.text}
+                </div>
+              ) : filePreview?.kind === 'powerpoint' && filePreview.slides && filePreview.slides.length > 0 ? (
+                <div className="space-y-3">
+                  {filePreview.slides.map((slide) => (
+                    <div key={slide.index} className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1">
+                      <div className="text-[11px] font-bold text-amber-800">Diapositive {slide.index}</div>
+                      {slide.lines.map((line, i) => (
+                        <p key={i} className="text-xs text-slate-800">{line}</p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="prose prose-slate max-w-none text-xs sm:text-sm text-slate-800 leading-relaxed space-y-4 bg-slate-50/50 p-4 sm:p-6 rounded-xl border border-slate-200/80 font-sans">
+                  {doc.content || filePreview?.text ? (
+                    <div className="whitespace-pre-wrap font-sans text-slate-800">
+                      {filePreview?.text || doc.content}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="font-semibold text-slate-900">{doc.description}</p>
+                      <div className="p-4 bg-emerald-50 text-emerald-900 rounded-xl border border-emerald-200">
+                        Ce document est certifié par l'Association Mbok de France. Vous pouvez télécharger le fichier original complet ({doc.fileName}) ci-dessous.
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Document Footer Signature */}
               <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">

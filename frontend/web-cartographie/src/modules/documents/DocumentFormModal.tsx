@@ -26,6 +26,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   const [tagsStr, setTagsStr] = useState('');
   const [authorName, setAuthorName] = useState('Bureau National MDF');
   const [content, setContent] = useState('');
+  const [fileUrl, setFileUrl] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (docToEdit) {
@@ -40,6 +41,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
       setTagsStr((docToEdit.tags || []).join(', '));
       setAuthorName(docToEdit.authorName || 'Bureau National MDF');
       setContent(docToEdit.content || '');
+      setFileUrl(docToEdit.fileUrl);
     } else {
       setName('');
       setDescription('');
@@ -52,6 +54,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
       setTagsStr('Adhérents, Guide, Pratique');
       setAuthorName('Bureau National MDF');
       setContent('');
+      setFileUrl(undefined);
     }
   }, [docToEdit, isOpen]);
 
@@ -66,6 +69,14 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
       if (!name) {
         setName(file.name.replace(/\.[^/.]+$/, "").replace(/_/g, " "));
       }
+
+      const dataReader = new FileReader();
+      dataReader.onload = (ev) => {
+        if (typeof ev.target?.result === 'string') {
+          setFileUrl(ev.target.result);
+        }
+      };
+      dataReader.readAsDataURL(file);
 
       // If it's a text/markdown file, read its content automatically
       if (file.type.includes('text') || file.name.endsWith('.txt') || file.name.endsWith('.md')) {
@@ -97,6 +108,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
       fileName: fileName.trim(),
       fileType,
       fileSize,
+      fileUrl,
       version: version.trim() || '1.0',
       statut,
       tags,
@@ -134,7 +146,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
           {/* File Upload Box */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-              Fichier Associé (PDF, Word, Excel, Texte) *
+              Fichier Associé (PDF, Word, Excel, Image, Texte) *
             </label>
             <label className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer transition-colors bg-slate-50">
               <Upload className="w-6 h-6 text-slate-400 mb-1.5" />
@@ -147,7 +159,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
               <input
                 type="file"
                 className="hidden"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp"
                 onChange={handleFileUpload}
               />
             </label>

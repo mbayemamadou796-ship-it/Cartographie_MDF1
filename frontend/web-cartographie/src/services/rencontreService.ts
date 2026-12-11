@@ -1,4 +1,4 @@
-import { Rencontre, RencontreResponse, RencontreParticipation, RencontreDureePresence, Member, CustomZone, AppUser } from '@shared/types';
+import { Rencontre, RencontreStatut, RencontreResponse, RencontreParticipation, RencontreDureePresence, Member, CustomZone, AppUser } from '@shared/types';
 
 export const LOCAL_STORAGE_RENCONTRES_KEY = 'mbok_de_france_rencontres_v1';
 export const LOCAL_STORAGE_RESPONSES_KEY = 'mbok_de_france_rencontre_responses_v1';
@@ -27,8 +27,8 @@ Votre réponse nous permettra d'organiser au mieux la rencontre et d'anticiper l
     dateAffichage: 'Du 25 au 27 décembre 2026',
     lieu: 'Toulouse',
     adresse: '424 Montgay, 31560 Nailloux, Toulouse',
-    dateLimite: '2026-11-30',
-    dateLimiteAffichage: '30 novembre 2026',
+    dateLimite: '2026-12-31',
+    dateLimiteAffichage: '31 décembre 2026',
     statut: 'SONDAGE_OUVERT',
     isDefault: true,
     bureauNotes: "Objectif de 150 participants. Coordination logistique avec l'antenne Occitanie et les référents régionaux.",
@@ -490,6 +490,46 @@ export class RencontreService {
     } catch {}
   }
 
+  static formatDateFr(isoDate?: string): string {
+    if (!isoDate) return '';
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+    if (!match) return isoDate;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (Number.isNaN(date.getTime())) return isoDate;
+    return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  static getEffectiveStatus(rencontre: Rencontre): RencontreStatut {
+    return rencontre.statut;
+  }
+
+  static isSurveyClosed(rencontre: Rencontre): boolean {
+    return rencontre.statut !== 'SONDAGE_OUVERT';
+  }
+
+  static getStatusLabel(rencontreOrStatut: Rencontre | RencontreStatut): string {
+    const statut = typeof rencontreOrStatut === 'string'
+      ? rencontreOrStatut
+      : rencontreOrStatut.statut;
+
+    switch (statut) {
+      case 'SONDAGE_OUVERT':
+        return 'Sondage ouvert';
+      case 'SONDAGE_FERME':
+        return 'Sondage fermé';
+      case 'ARCHIVEE':
+        return 'Archivé';
+      case 'PREPARATION':
+        return 'En préparation';
+      case 'TERMINEE':
+        return 'Terminée';
+      case 'BROUILLON':
+        return 'Brouillon';
+      default:
+        return statut;
+    }
+  }
+
   /**
    * Récupère la liste de toutes les rencontres
    */
@@ -501,7 +541,6 @@ export class RencontreService {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const list: Rencontre[] = parsed.filter((r) => r && !deletedIds.has(r.id));
-          // Ensure rencontre-2026 has the latest official intro text
           const r2026 = list.find(r => r.id === 'rencontre-2026');
           if (r2026 && (!r2026.messageAccueil || r2026.messageAccueil.includes('Assalamou'))) {
             r2026.messageAccueil = INITIAL_RENCONTRES[0].messageAccueil;
@@ -545,9 +584,13 @@ export class RencontreService {
   static getActiveRencontre(): Rencontre | null {
     const list = this.getRencontres();
     if (list.length === 0) return null;
-    const active = list.find(r => r.isDefault && r.statut === 'SONDAGE_OUVERT') 
-      || list.find(r => r.statut === 'SONDAGE_OUVERT')
+    const active = list.find(r => r.isDefault && !this.isSurveyClosed(r))
+      || list.find(r => !this.isSurveyClosed(r))
+      || list.find(r => r.isDefault && r.statut !== 'ARCHIVEE')
+      || list.find(r => r.isDefault)
+      || list.find(r => r.id === 'rencontre-2026')
       || list.find(r => r.annee === 2026)
+      || list.find(r => r.statut !== 'ARCHIVEE')
       || list[0];
     return active || null;
   }
@@ -565,19 +608,51 @@ export class RencontreService {
   static saveRencontre(rencontre: Rencontre): Rencontre[] {
     const list = this.getRencontres();
     const index = list.findIndex(r => r.id === rencontre.id);
+    const normalized: Rencontre = {
+      ...rencontre,
+      dateLimiteAffichage: rencontre.dateLimiteAffichage?.trim() || this.formatDateFr(rencontre.dateLimite)
+    };
     let updated: Rencontre[];
 
     if (index >= 0) {
       updated = [...list];
-      updated[index] = { ...rencontre, updatedAt: new Date().toISOString() };
+      updated[index] = { ...normalized, updatedAt: new Date().toISOString() };
     } else {
-      updated = [rencontre, ...list];
+      updated = [normalized, ...list];
     }
 
-    if (rencontre.isDefault) {
-      updated = updated.map(r => r.id === rencontre.id ? r : { ...r, isDefault: false });
+    if (normalized.isDefault) {
+      updated = updated.map(r => r.id === normalized.id ? r : { ...r, isDefault: false });
     }
 
+    this.saveRencontres(updated);
+    return updated;
+  }
+
+  /**
+   * Action rapide Bureau : laisser ouvert, fermer ou archiver le sondage d'une rencontre
+   */
+  static setSurveyState(
+    rencontreId: string,
+    action: 'OPEN' | 'CLOSE' | 'ARCHIVE'
+  ): Rencontre[] {
+    const list = this.getRencontres();
+    const target = list.find((r) => r.id === rencontreId);
+    if (!target) return list;
+
+    const now = new Date().toISOString();
+    const nextStatus: RencontreStatut =
+      action === 'OPEN'
+        ? 'SONDAGE_OUVERT'
+        : action === 'CLOSE'
+        ? 'SONDAGE_FERME'
+        : 'ARCHIVEE';
+
+    const updated = list.map((r) =>
+      r.id === rencontreId
+        ? { ...r, statut: nextStatus, updatedAt: now }
+        : r
+    );
     this.saveRencontres(updated);
     return updated;
   }
@@ -724,7 +799,24 @@ export class RencontreService {
    * Enregistre une nouvelle réponse ou met à jour une réponse existante
    * Retourne un objet de résultat avec validation anti-doublon
    */
-  static submitResponse(response: Omit<RencontreResponse, 'id' | 'createdAt' | 'dateReponse'> & { id?: string }): { success: boolean; isDuplicate?: boolean; isUpdated?: boolean; response?: RencontreResponse; error?: string } {
+  static submitResponse(
+    response: Omit<RencontreResponse, 'id' | 'createdAt' | 'dateReponse'> & { id?: string },
+    options?: { bypassClosedCheck?: boolean }
+  ): { success: boolean; isDuplicate?: boolean; isClosed?: boolean; isUpdated?: boolean; response?: RencontreResponse; error?: string } {
+    if (!options?.bypassClosedCheck) {
+      const targetRencontre = this.getRencontreById(response.rencontreId);
+      if (targetRencontre && this.isSurveyClosed(targetRencontre)) {
+        const errorMsg = targetRencontre.statut === 'ARCHIVEE'
+          ? 'Ce formulaire de sondage a été archivé par le Bureau et n’accepte plus de réponses.'
+          : 'Ce formulaire de sondage est actuellement fermé par le Bureau.';
+        return {
+          success: false,
+          isClosed: true,
+          error: errorMsg
+        };
+      }
+    }
+
     const responses = this.getResponses();
 
     // Check duplicate if no specific id to edit

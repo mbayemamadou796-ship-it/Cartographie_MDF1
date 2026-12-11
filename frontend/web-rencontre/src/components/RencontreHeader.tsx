@@ -6,6 +6,9 @@ interface RencontreHeaderProps {
   onSwitchToBureau?: () => void;
   onOpenQrCode?: () => void;
   logoUrl?: string;
+  appName?: string;
+  associationName?: string;
+  tagline?: string;
   rencontreNom?: string;
   rencontreLieu?: string;
   rencontreDates?: string;
@@ -15,6 +18,9 @@ export const RencontreHeader: React.FC<RencontreHeaderProps> = ({
   onSwitchToBureau,
   onOpenQrCode,
   logoUrl,
+  appName = 'MDF Connect',
+  associationName = 'Mbok de France',
+  tagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.',
   rencontreNom = 'Rencontre MDF 2026',
   rencontreLieu = 'Toulouse',
   rencontreDates = '25 - 27 Décembre 2026'
@@ -25,15 +31,16 @@ export const RencontreHeader: React.FC<RencontreHeaderProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           
           {/* Logo & Platform Name */}
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 max-w-xl">
             <LogoMbok
               size="sm"
               showText={true}
               showBadge={true}
-              appTitle="MDF Connect"
+              appTitle={appName}
               badgeLabel="Rencontres"
+              associationName={associationName}
               logoUrl={logoUrl}
-              tagline="Sondages & organisation des rencontres Mbok de France"
+              tagline={tagline}
             />
           </div>
 
@@ -58,8 +65,8 @@ export const RencontreHeader: React.FC<RencontreHeaderProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Retour à MDF Connect</span>
-                <span className="sm:hidden">MDF Connect</span>
+                <span className="hidden sm:inline">Retour à {appName}</span>
+                <span className="sm:hidden">{appName}</span>
               </button>
             )}
           </div>

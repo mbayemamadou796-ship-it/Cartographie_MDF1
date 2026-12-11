@@ -1,7 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { Member, QualityFilter, CustomZone, UserRole, AppUser } from '../../types';
-import { Users, Building2, MapPin, Compass, Calendar, AlertTriangle, PhoneOff, MailX, MapPinOff, Copy, CheckCircle2, RefreshCw, Layers, Activity, FileSpreadsheet, ShieldCheck, UserCheck } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Member, QualityFilter, CustomZone, UserRole, AppUser, Rencontre } from '../../types';
+import { Users, Building2, MapPin, Compass, Calendar, AlertTriangle, PhoneOff, MailX, MapPinOff, Copy, CheckCircle2, RefreshCw, Layers, Activity, FileSpreadsheet, ShieldCheck, UserCheck, Lock, Unlock, Archive } from 'lucide-react';
 import { StatDetailModal, StatModalType } from '../../components/StatDetailModal';
+import { BrandAppName } from '../parametres/LogoMbok';
+import { RencontreService } from '../../services/rencontreService';
 
 interface DashboardSummaryProps {
   members: Member[];
@@ -15,6 +17,9 @@ interface DashboardSummaryProps {
   referentZoneNames?: string[];
   referentUser?: AppUser | null;
   onSelectMemberDetails?: (member: Member) => void;
+  appName?: string;
+  associationName?: string;
+  tagline?: string;
 }
 
 export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
@@ -28,10 +33,24 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
   userRole = 'admin',
   referentZoneNames = [],
   referentUser,
-  onSelectMemberDetails
+  onSelectMemberDetails,
+  appName = 'MDF Connect',
+  associationName = 'Mbok de France',
+  tagline = 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.'
 }) => {
   const [statModalType, setStatModalType] = useState<StatModalType>(null);
+  const [activeRencontre, setActiveRencontre] = useState<Rencontre | null>(() => RencontreService.getActiveRencontre());
   const zoneLabel = referentZoneNames.length > 0 ? referentZoneNames.join(', ') : 'Île-de-France';
+
+  useEffect(() => {
+    const syncRencontre = () => {
+      setActiveRencontre(RencontreService.getActiveRencontre());
+    };
+    return RencontreService.subscribe(syncRencontre);
+  }, []);
+
+  const activeRencontreClosed = activeRencontre ? RencontreService.isSurveyClosed(activeRencontre) : false;
+  const activeRencontreStatus = activeRencontre ? RencontreService.getEffectiveStatus(activeRencontre) : 'SONDAGE_OUVERT';
 
   // Calculate summary metrics
   const stats = useMemo(() => {
@@ -106,15 +125,19 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
               )}
             </span>
             <h2 className="text-base sm:text-lg font-bold text-slate-900 font-['Outfit']">
-              {userRole === 'referent'
-                ? `Tableau de bord Référent — Zone ${zoneLabel}`
-                : 'Tableau de bord MDF Connect'}
+              {userRole === 'referent' ? (
+                `Tableau de bord Référent — Zone ${zoneLabel}`
+              ) : (
+                <>
+                  Tableau de bord <BrandAppName title={appName} />
+                </>
+              )}
             </h2>
           </div>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
             {userRole === 'referent'
               ? `Vue synthétique et indicateurs clés réservés aux membres de la zone ${zoneLabel}`
-              : 'Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.'}
+              : tagline || `Un espace unique pour gérer, coordonner et connecter les membres de ${associationName}.`}
           </p>
         </div>
 
@@ -265,49 +288,121 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
         )}
       </div>
 
-      {/* Rencontre MDF 2026 Highlight Banner */}
-      <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-emerald-950 rounded-2xl p-4 sm:p-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden">
-        <div className="space-y-1 relative z-10">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 text-[10px] font-black uppercase tracking-wider border border-emerald-400/30">
-              🕌 Événement Officiel MDF
-            </span>
-            <span className="text-[11px] text-emerald-200 font-bold">
-              25 - 27 Décembre 2026 • Toulouse
-            </span>
+      {/* Rencontre MDF Highlight Banner */}
+      {activeRencontre && (
+        <div className="bg-gradient-to-r from-emerald-900 via-teal-900 to-emerald-950 rounded-2xl p-4 sm:p-5 text-white shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative overflow-hidden">
+          <div className="space-y-1.5 relative z-10">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-emerald-400/20 text-emerald-200 text-[10px] font-black uppercase tracking-wider border border-emerald-400/30 whitespace-nowrap shrink-0">
+                🕌 Événement Officiel MDF
+              </span>
+              <span className="text-[11px] text-emerald-200 font-bold">
+                {activeRencontre.dateAffichage || `${activeRencontre.dateDebut} — ${activeRencontre.dateFin}`} • {activeRencontre.lieu}
+              </span>
+              <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 ${
+                activeRencontreStatus === 'SONDAGE_OUVERT'
+                  ? 'bg-emerald-400 text-emerald-950'
+                  : activeRencontreStatus === 'ARCHIVEE'
+                  ? 'bg-slate-600 text-white'
+                  : 'bg-amber-300 text-amber-950'
+              }`}>
+                {RencontreService.getStatusLabel(activeRencontre)}
+              </span>
+            </div>
+            <h3 className="text-base sm:text-lg font-black tracking-tight text-white font-['Outfit']">
+              {activeRencontre.nom} —{' '}
+              {activeRencontreStatus === 'ARCHIVEE'
+                ? 'Formulaire archivé'
+                : activeRencontreClosed
+                ? 'Sondage fermé'
+                : 'Sondage & Mobilisation en cours'}
+            </h3>
+            <p className="text-xs text-emerald-100/80 max-w-2xl">
+              {activeRencontreStatus === 'ARCHIVEE'
+                ? 'Le formulaire public est archivé. Les données restent consultables dans votre espace Bureau.'
+                : activeRencontreClosed
+                ? 'Le formulaire public est fermé par le Bureau. Vous pouvez le rouvrir ou l’archiver à tout moment.'
+                : 'Suivez en temps réel les réponses au sondage, la liste des participants, et les bénévoles mobilisés par pôle (logistique, transport, cuisine, accueil).'}
+            </p>
           </div>
-          <h3 className="text-base sm:text-lg font-black tracking-tight text-white font-['Outfit']">
-            Rencontre Annuelle MDF 2026 — Sondage & Mobilisation en cours
-          </h3>
-          <p className="text-xs text-emerald-100/80 max-w-xl">
-            Suivez en temps réel les réponses au sondage, la liste des participants, et les bénévoles mobilisés par pôle (logistique, transport, cuisine, accueil).
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 relative z-10 shrink-0">
-          {onOpenPublicRencontre && (
-            <button
-              onClick={onOpenPublicRencontre}
-              className="px-4 py-2.5 bg-white hover:bg-emerald-50 text-emerald-950 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer border border-emerald-300"
-              title="Ouvrir l'application MDF Connect – Rencontres"
-            >
-              <span>🕌 MDF Connect – Rencontres</span>
-              <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-md font-extrabold">Public</span>
-            </button>
-          )}
+          <div className="flex flex-col sm:items-end gap-2 relative z-10 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenPublicRencontre && (
+                <button
+                  onClick={onOpenPublicRencontre}
+                  className="px-4 py-2.5 bg-white hover:bg-emerald-50 text-emerald-950 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer border border-emerald-300 whitespace-nowrap shrink-0"
+                  title={`Ouvrir l'application ${appName} – Rencontres`}
+                >
+                  <span>🕌 {appName} – Rencontres</span>
+                  <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-md font-extrabold">Public</span>
+                </button>
+              )}
 
-          {onNavigateToTab && (
-            <button
-              onClick={() => onNavigateToTab('rencontres')}
-              className="px-4 py-2.5 bg-emerald-400 hover:bg-emerald-300 text-emerald-950 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
-              title="Accéder au tableau de bord des réponses et participants"
-            >
-              <span>Gérer les réponses (Bureau)</span>
-              <Calendar className="w-3.5 h-3.5" />
-            </button>
-          )}
+              {onNavigateToTab && (
+                <button
+                  onClick={() => onNavigateToTab('rencontres')}
+                  className="px-4 py-2.5 bg-emerald-400 hover:bg-emerald-300 text-emerald-950 rounded-xl text-xs font-black transition flex items-center justify-center gap-2 shadow-md cursor-pointer whitespace-nowrap shrink-0"
+                  title="Accéder au tableau de bord des réponses et participants"
+                >
+                  <span>Gérer les réponses (Bureau)</span>
+                  <Calendar className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {userRole === 'admin' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = RencontreService.setSurveyState(activeRencontre.id, 'OPEN');
+                    setActiveRencontre(next.find((r) => r.id === activeRencontre.id) || null);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                    !activeRencontreClosed
+                      ? 'bg-emerald-400/25 text-emerald-100 border border-emerald-300/50'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
+                  }`}
+                >
+                  <Unlock className="w-3 h-3" />
+                  <span>Laisser ouvert</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = RencontreService.setSurveyState(activeRencontre.id, 'CLOSE');
+                    setActiveRencontre(next.find((r) => r.id === activeRencontre.id) || null);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeRencontreStatus === 'SONDAGE_FERME'
+                      ? 'bg-amber-400 text-amber-950 border border-amber-300'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
+                  }`}
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>Fermer</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = RencontreService.setSurveyState(activeRencontre.id, 'ARCHIVE');
+                    setActiveRencontre(next.find((r) => r.id === activeRencontre.id) || null);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeRencontreStatus === 'ARCHIVEE'
+                      ? 'bg-slate-200 text-slate-900 border border-white'
+                      : 'bg-white/10 hover:bg-white/20 text-white border border-white/15'
+                  }`}
+                >
+                  <Archive className="w-3 h-3" />
+                  <span>Archiver</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Data Quality & Health Checks Section */}
       <div className="bg-slate-50/80 rounded-2xl p-4 border border-slate-200/80 space-y-3">
@@ -500,6 +595,8 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({
         type={statModalType}
         members={members}
         customZones={customZones}
+        appName={appName}
+        associationName={associationName}
         onClose={() => setStatModalType(null)}
         onSelectMemberDetails={(m) => {
           setStatModalType(null);

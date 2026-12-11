@@ -27,6 +27,7 @@ interface UserManagementViewProps {
   onUpdateUser: (userId: string, updates: Partial<AppUser>) => void;
   onDeleteUser: (userId: string) => void;
   onSwitchRole: (role: UserRole) => void;
+  appName?: string;
 }
 
 export const UserManagementView: React.FC<UserManagementViewProps> = ({
@@ -36,7 +37,8 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
   onAddUser,
   onUpdateUser,
   onDeleteUser,
-  onSwitchRole
+  onSwitchRole,
+  appName = 'MDF Connect'
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -218,7 +220,7 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
               Gestion des Utilisateurs & Habilitations
             </h2>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
-              Gérez les comptes d'accès, rôles et réinitialisations de mots de passe pour l'application MDF Connect
+              Gérez les comptes d'accès, rôles et réinitialisations de mots de passe pour l'application {appName}
             </p>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Member, WeeklyReport, CustomZone, AppUser, ReportingStatus } from '@shared/types';
+import { Member, WeeklyReport, CustomZone, AppUser, ReportingStatus, AppSettings } from '@shared/types';
 import { ReferentHeader } from '../components/ReferentHeader';
 import { ReferentNavigation, ReferentTab } from '../components/ReferentNavigation';
 import { ReferentDashboardView } from '../modules/dashboard/ReferentDashboardView';
@@ -18,6 +18,7 @@ interface AppReferentProps {
   members: Member[];
   customZones: CustomZone[];
   reports: WeeklyReport[];
+  appSettings?: AppSettings;
   onUpdateReports: (reports: WeeklyReport[]) => void;
   onLogout: () => void;
   onSwitchPortal: (portal: 'cartographie' | 'referent' | 'admin' | 'formulaire' | 'rencontre') => void;
@@ -28,6 +29,7 @@ export const AppReferent: React.FC<AppReferentProps> = ({
   members,
   customZones,
   reports,
+  appSettings,
   onUpdateReports,
   onLogout,
   onSwitchPortal
@@ -102,6 +104,8 @@ export const AppReferent: React.FC<AppReferentProps> = ({
         onLogout={onLogout}
         onSwitchPortal={onSwitchPortal}
         userZone={currentZone}
+        appName={appSettings?.appName}
+        tagline={appSettings?.tagline}
       />
 
       {/* Referent Navigation Tabs */}

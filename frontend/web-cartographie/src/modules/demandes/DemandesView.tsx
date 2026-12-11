@@ -16,6 +16,7 @@ interface DemandesViewProps {
   onValiderDemande: (demandeId: string, updatedData?: Partial<DemandeMember>) => void;
   onRefuserDemande: (demandeId: string, reason?: string) => void;
   onDeleteDemande?: (demandeId: string) => void;
+  appName?: string;
 }
 
 export const DemandesView: React.FC<DemandesViewProps> = ({
@@ -25,7 +26,8 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
   userRole,
   onValiderDemande,
   onRefuserDemande,
-  onDeleteDemande
+  onDeleteDemande,
+  appName = 'MDF Connect'
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'EN_ATTENTE' | 'REFUSEE'>('ALL');
@@ -156,8 +158,8 @@ export const DemandesView: React.FC<DemandesViewProps> = ({
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <p className="font-bold text-sm text-emerald-900">Synchronisation automatique avec MDF Connect – Espace membres</p>
-            <p className="text-emerald-800/80">Toute inscription ou mise à jour renseignée sur MDF Connect – Espace membres est immédiatement transmise en temps réel ici dans la liste des attentes.</p>
+            <p className="font-bold text-sm text-emerald-900">Synchronisation automatique avec {appName} – Espace membres</p>
+            <p className="text-emerald-800/80">Toute inscription ou mise à jour renseignée sur {appName} – Espace membres est immédiatement transmise en temps réel ici dans la liste des attentes.</p>
           </div>
         </div>
       </div>

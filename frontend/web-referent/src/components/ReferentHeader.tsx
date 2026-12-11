@@ -7,13 +7,17 @@ interface ReferentHeaderProps {
   onLogout: () => void;
   onSwitchPortal: (portal: 'cartographie' | 'referent' | 'admin' | 'formulaire' | 'rencontre') => void;
   userZone?: string;
+  appName?: string;
+  tagline?: string;
 }
 
 export const ReferentHeader: React.FC<ReferentHeaderProps> = ({
   currentUser,
   onLogout,
   onSwitchPortal,
-  userZone = 'Toute la France'
+  userZone = 'Toute la France',
+  appName = 'MDF Connect',
+  tagline
 }) => {
   return (
     <header className="bg-slate-900 text-white border-b border-slate-800 shadow-md">
@@ -26,12 +30,14 @@ export const ReferentHeader: React.FC<ReferentHeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-base tracking-tight text-white">MDF Connect — Portail Référent</span>
+                <span className="font-extrabold text-base tracking-tight text-white">{appName} — Portail Référent</span>
                 <span className="bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-500/30">
                   Zone {userZone}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">Espace de gestion terrain, liaison et remontées d'antenne</p>
+              <p className="text-xs text-slate-400">
+                {tagline || "Espace de gestion terrain, liaison et remontées d'antenne"}
+              </p>
             </div>
           </div>
 
@@ -42,10 +48,10 @@ export const ReferentHeader: React.FC<ReferentHeaderProps> = ({
             <button
               onClick={() => onSwitchPortal('cartographie')}
               className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition cursor-pointer"
-              title="Retour à MDF Connect (Bureau)"
+              title={`Retour à ${appName} (Bureau)`}
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-400" />
-              <span>MDF Connect</span>
+              <span>{appName}</span>
             </button>
 
             {currentUser?.role === 'admin' && (

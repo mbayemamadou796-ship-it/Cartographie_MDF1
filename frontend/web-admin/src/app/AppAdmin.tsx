@@ -127,6 +127,8 @@ export const AppAdmin: React.FC<AppAdminProps> = ({
         currentUser={currentUser}
         onLogout={onLogout}
         onSwitchPortal={onSwitchPortal}
+        appName={appSettings.appName}
+        tagline={appSettings.tagline}
       />
 
       {/* Admin Navigation Tabs */}
@@ -212,8 +214,9 @@ export const AppAdmin: React.FC<AppAdminProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs">
             <SettingsView
               settings={appSettings}
-              onSave={onUpdateSettings}
-              onReset={() => {}}
+              userRole={currentUser?.role || 'admin'}
+              onUpdateSettings={(partial) => onUpdateSettings({ ...appSettings, ...partial })}
+              onResetToInitialMembers={() => {}}
             />
           </div>
         )}

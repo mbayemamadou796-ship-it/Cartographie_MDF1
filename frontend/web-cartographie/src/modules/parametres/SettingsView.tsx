@@ -1,7 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AppSettings, UserRole } from '../../types';
-import { Settings, Save, RefreshCw, CheckCircle2, Shield, Info, Map, Camera, Upload, Trash2 } from 'lucide-react';
-import { LogoMbok } from './LogoMbok';
+import {
+  Settings,
+  Save,
+  RefreshCw,
+  CheckCircle2,
+  Shield,
+  Info,
+  Map,
+  Camera,
+  Upload,
+  Trash2,
+  Loader2,
+  AlertCircle
+} from 'lucide-react';
+import { BrandAppName, LogoMbok } from './LogoMbok';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -19,13 +32,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenEditLogoModal
 }) => {
   const [formData, setFormData] = useState<AppSettings>(settings);
+  const [isSaving, setIsSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const saveTimerRef = useRef<number | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setFormData(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
+
+  const showSavedFeedback = (msg: string) => {
+    if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    setJustSaved(true);
+    setSavedMsg(msg);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setJustSaved(false);
+      setSavedMsg('');
+    }, 4000);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateSettings(formData);
-    setSavedMsg('Paramètres enregistrés avec succès !');
-    setTimeout(() => setSavedMsg(''), 3000);
+    if (isSaving) return;
+
+    setErrorMsg('');
+    setSavedMsg('');
+    setJustSaved(false);
+    setIsSaving(true);
+
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      onUpdateSettings(formData);
+      setIsSaving(false);
+      showSavedFeedback('Paramètres enregistrés et appliqués dans toute l’application.');
+    }, 750);
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -33,18 +83,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Veuillez choisir un fichier de type image (PNG, JPG, WebP).');
+      setErrorMsg('Veuillez choisir un fichier image valide (PNG, JPG, WebP).');
       return;
     }
 
+    setErrorMsg('');
     const reader = new FileReader();
     reader.onload = () => {
       const result = reader.result as string;
       const updated = { ...formData, logoUrl: result };
       setFormData(updated);
       onUpdateSettings({ logoUrl: result });
-      setSavedMsg('Photo de profil mise à jour !');
-      setTimeout(() => setSavedMsg(''), 3000);
+      showSavedFeedback('Photo de profil mise à jour avec succès !');
     };
     reader.readAsDataURL(file);
   };
@@ -53,33 +103,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const updated = { ...formData, logoUrl: undefined };
     setFormData(updated);
     onUpdateSettings({ logoUrl: undefined });
-    setSavedMsg('Photo réinitialisée vers le logo par défaut.');
-    setTimeout(() => setSavedMsg(''), 3000);
+    showSavedFeedback('Photo réinitialisée vers le logo officiel.');
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-200">
       
       {/* Header */}
-      <div className="bg-white rounded-3xl p-6 border border-emerald-200 shadow-sm flex items-center justify-between">
+      <div className="bg-white rounded-3xl p-6 border border-emerald-200 shadow-sm flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-2xl bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
             <Settings className="w-6 h-6 text-emerald-600" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 font-['Outfit']">
-              Paramètres de MDF Connect
+            <h2 className="text-lg font-bold text-slate-950 font-['Outfit']">
+              Paramètres de <BrandAppName title={settings.appName || 'MDF Connect'} />
             </h2>
             <p className="text-xs text-slate-500 font-medium">
               Personnalisez les informations de l'association, le logo / photo de profil et la carte
             </p>
           </div>
         </div>
+
+        {isSaving && (
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shrink-0">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            <span>Rechargement...</span>
+          </div>
+        )}
+        {!isSaving && justSaved && (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold shrink-0">
+            <CheckCircle2 className="w-4 h-4 text-[#10a352]" />
+            <span>Enregistré</span>
+          </div>
+        )}
       </div>
 
-      {savedMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold rounded-2xl text-xs flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+      {errorMsg && (
+        <div
+          role="alert"
+          className="p-4 bg-rose-50 border border-rose-200 text-rose-800 font-semibold rounded-2xl text-xs flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {isSaving && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="p-4 bg-emerald-50/70 border border-emerald-200 text-emerald-900 font-semibold rounded-2xl text-xs flex items-center gap-2.5 animate-in fade-in duration-150"
+        >
+          <Loader2 className="w-4 h-4 text-[#10a352] animate-spin shrink-0" />
+          <span>Application et rechargement des paramètres en cours...</span>
+        </div>
+      )}
+
+      {!isSaving && savedMsg && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-950 font-bold rounded-2xl text-xs flex items-center gap-2.5 shadow-xs animate-in fade-in duration-150"
+        >
+          <CheckCircle2 className="w-5 h-5 text-[#10a352] shrink-0" />
           <span>{savedMsg}</span>
         </div>
       )}
@@ -102,7 +189,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
 
             <div>
-              <h4 className="font-bold text-slate-900 text-sm font-['Outfit']">
+              <div className="font-extrabold text-base font-['Outfit']">
+                <BrandAppName title={formData.appName || 'MDF Connect'} />
+              </div>
+              <h4 className="font-semibold text-slate-800 text-xs mt-0.5">
                 {formData.associationName}
               </h4>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
@@ -151,19 +241,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">Nom de l'application</label>
               <input
                 type="text"
+                disabled={isSaving}
                 value={formData.appName}
                 onChange={(e) => setFormData({ ...formData, appName: e.target.value })}
-                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium disabled:opacity-60"
               />
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                <span>Aperçu :</span>
+                <span className="font-extrabold font-['Outfit'] text-xs">
+                  <BrandAppName title={formData.appName || 'MDF Connect'} />
+                </span>
+              </div>
             </div>
 
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Nom de l'Organisation</label>
               <input
                 type="text"
+                disabled={isSaving}
                 value={formData.associationName}
                 onChange={(e) => setFormData({ ...formData, associationName: e.target.value })}
-                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium disabled:opacity-60"
               />
             </div>
 
@@ -171,9 +269,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">Devise / Slogan</label>
               <input
                 type="text"
+                disabled={isSaving}
                 value={formData.tagline}
                 onChange={(e) => setFormData({ ...formData, tagline: e.target.value })}
-                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium disabled:opacity-60"
               />
             </div>
           </div>
@@ -191,9 +290,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <label className="block font-semibold text-slate-700 mb-1">Pays par défaut</label>
               <input
                 type="text"
+                disabled={isSaving}
                 value={formData.defaultCountry}
                 onChange={(e) => setFormData({ ...formData, defaultCountry: e.target.value })}
-                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium disabled:opacity-60"
               />
             </div>
 
@@ -203,9 +303,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="number"
                 min="3"
                 max="18"
+                disabled={isSaving}
                 value={formData.mapDefaultZoom}
                 onChange={(e) => setFormData({ ...formData, mapDefaultZoom: parseInt(e.target.value) || 6 })}
-                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium"
+                className="w-full bg-slate-50 border border-emerald-200 rounded-xl px-3 py-2 text-slate-800 focus:bg-white focus:border-emerald-500 outline-none font-medium disabled:opacity-60"
               />
             </div>
           </div>
@@ -232,7 +333,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => {
                   if (window.confirm("Voulez-vous vraiment recharger l'annuaire de départ ?")) {
                     onResetToInitialMembers();
-                    setSavedMsg("Annuaire de départ rechargé.");
+                    showSavedFeedback('Annuaire de départ rechargé.');
                   }
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl font-bold text-xs transition-colors shrink-0"
@@ -246,14 +347,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Submit Button */}
-        <div className="flex justify-end">
+        {/* Submit Button with Reloading Animation & Confirmed State */}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {!isSaving && justSaved && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold animate-in fade-in duration-150">
+              <CheckCircle2 className="w-4 h-4 text-[#10a352]" />
+              <span>Modifications confirmées</span>
+            </span>
+          )}
+
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-[#2be39d] via-[#48c92a] to-[#8de02d] hover:brightness-105 text-emerald-950 font-bold rounded-2xl shadow-xs transition-all active:scale-95 text-xs"
+            disabled={isSaving}
+            aria-busy={isSaving}
+            className={`inline-flex items-center gap-2 px-6 py-2.5 font-bold rounded-2xl shadow-xs transition-all text-xs cursor-pointer disabled:cursor-not-allowed ${
+              isSaving
+                ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                : justSaved
+                ? 'bg-[#10a352] hover:bg-[#0d8c46] text-white'
+                : 'bg-gradient-to-r from-[#2be39d] via-[#48c92a] to-[#8de02d] hover:brightness-105 text-emerald-950 active:scale-95'
+            }`}
           >
-            <Save className="w-4 h-4" />
-            <span>Enregistrer les paramètres</span>
+            {isSaving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Enregistrement en cours...</span>
+              </>
+            ) : justSaved ? (
+              <>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Paramètres enregistrés !</span>
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4" />
+                <span>Enregistrer les paramètres</span>
+              </>
+            )}
           </button>
         </div>
 

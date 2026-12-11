@@ -34,15 +34,19 @@ export async function saveAttachmentToDB(attachment: ReportAttachment): Promise<
 
   try {
     const db = await openAttachmentDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    store.put({
-      id: attachment.id,
-      name: attachment.name,
-      size: attachment.size,
-      type: attachment.type,
-      url: attachment.url,
-      uploadedAt: attachment.uploadedAt || new Date().toISOString()
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put({
+        id: attachment.id,
+        name: attachment.name,
+        size: attachment.size,
+        type: attachment.type,
+        url: attachment.url,
+        uploadedAt: attachment.uploadedAt || new Date().toISOString()
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
     });
   } catch (err) {
     // If IndexedDB fails, memory cache is already set
@@ -129,18 +133,32 @@ export async function deleteAttachmentsFromDB(ids: string[]): Promise<void> {
 export function downloadAttachment(doc: ReportAttachment): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  const url = doc.url || memoryAttachmentCache.get(doc.id || '');
-  const filename = doc.name || 'document_mdf';
-
-  if (!url) {
-    // If no URL, generate a fallback text file
-    const fallbackText = `Document: ${filename}\nDate: ${doc.uploadedAt || new Date().toLocaleDateString('fr-FR')}\nTaille: ${formatFileSize(doc.size)}\nMbok de France - Remontée Référent`;
-    const blob = new Blob([fallbackText], { type: 'text/plain;charset=utf-8' });
-    triggerBlobDownload(blob, `${filename.replace(/\.[^/.]+$/, "")}.txt`);
+  const immediateUrl = doc.url || memoryAttachmentCache.get(doc.id || '');
+  if (immediateUrl) {
+    performDownloadFromUrl(doc, immediateUrl);
     return;
   }
 
-  // If Data URL, convert to Blob to ensure full download without browser URL length limits
+  if (doc.id) {
+    void getAttachmentUrlFromDB(doc.id).then((dbUrl) => {
+      performDownloadFromUrl(doc, dbUrl);
+    });
+    return;
+  }
+
+  performDownloadFromUrl(doc, undefined);
+}
+
+function performDownloadFromUrl(doc: ReportAttachment, url?: string): void {
+  const filename = doc.name || 'document_mdf';
+
+  if (!url) {
+    const fallbackText = `Document: ${filename}\nDate: ${doc.uploadedAt || new Date().toLocaleDateString('fr-FR')}\nTaille: ${formatFileSize(doc.size)}\nMbok de France - Pièce jointe`;
+    const blob = new Blob([fallbackText], { type: 'text/plain;charset=utf-8' });
+    triggerBlobDownload(blob, `${filename.replace(/\.[^/.]+$/, '')}.txt`);
+    return;
+  }
+
   if (url.startsWith('data:')) {
     try {
       const blob = dataUrlToBlob(url, doc.type);
@@ -151,11 +169,11 @@ export function downloadAttachment(doc: ReportAttachment): void {
     }
   }
 
-  // Standard link download
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.target = '_blank';
+  link.rel = 'noopener noreferrer';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -168,10 +186,25 @@ export function downloadAttachment(doc: ReportAttachment): void {
 export function openAttachmentInNewTab(doc: ReportAttachment): void {
   if (typeof window === 'undefined') return;
 
-  const url = doc.url || memoryAttachmentCache.get(doc.id || '');
+  const immediateUrl = doc.url || memoryAttachmentCache.get(doc.id || '');
+  if (immediateUrl) {
+    performOpenUrlInNewTab(doc, immediateUrl);
+    return;
+  }
 
+  if (doc.id) {
+    void getAttachmentUrlFromDB(doc.id).then((dbUrl) => {
+      performOpenUrlInNewTab(doc, dbUrl);
+    });
+    return;
+  }
+
+  performDownloadFromUrl(doc, undefined);
+}
+
+function performOpenUrlInNewTab(doc: ReportAttachment, url?: string): void {
   if (!url) {
-    alert("Le contenu de ce fichier n'est pas disponible pour l'affichage direct.");
+    performDownloadFromUrl(doc, undefined);
     return;
   }
 
@@ -179,12 +212,10 @@ export function openAttachmentInNewTab(doc: ReportAttachment): void {
     try {
       const blob = dataUrlToBlob(url, doc.type);
       const blobUrl = URL.createObjectURL(blob);
-      const newWin = window.open(blobUrl, '_blank');
+      const newWin = window.open(blobUrl, '_blank', 'noopener,noreferrer');
       if (!newWin) {
-        // Pop-up blocker fallback: trigger download instead
-        downloadAttachment(doc);
+        triggerBlobDownload(blob, doc.name || 'document_mdf');
       } else {
-        // Clean up object URL after delay
         setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
       }
       return;
@@ -193,8 +224,7 @@ export function openAttachmentInNewTab(doc: ReportAttachment): void {
     }
   }
 
-  // If already a normal URL
-  window.open(url, '_blank');
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 /**

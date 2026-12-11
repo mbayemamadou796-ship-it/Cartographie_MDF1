@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Rencontre, RencontreResponse } from '@shared/types';
 import { RencontreService } from '../../../web-cartographie/src/services/rencontreService';
+import { SettingsService } from '../../../web-cartographie/src/services/settingsService';
 import { RencontreHeader } from '../components/RencontreHeader';
 import { RencontreHomeView } from '../components/RencontreHomeView';
 import { RencontreSurveyForm } from '../components/RencontreSurveyForm';
@@ -12,14 +13,33 @@ import { Search, X, CheckCircle2, ArrowRight } from 'lucide-react';
 interface AppRencontreProps {
   onSwitchToBureau?: () => void;
   logoUrl?: string;
+  appName?: string;
+  associationName?: string;
+  tagline?: string;
   initialRencontreId?: string;
 }
 
 export const AppRencontre: React.FC<AppRencontreProps> = ({
   onSwitchToBureau,
-  logoUrl,
+  logoUrl: propLogoUrl,
+  appName: propAppName,
+  associationName: propAssociationName,
+  tagline: propTagline,
   initialRencontreId
 }) => {
+  const [storedSettings, setStoredSettings] = useState(() => SettingsService.getSettings());
+
+  useEffect(() => {
+    return SettingsService.subscribe((updated) => {
+      setStoredSettings(updated);
+    });
+  }, []);
+
+  const effectiveLogoUrl = propLogoUrl !== undefined ? propLogoUrl : storedSettings.logoUrl;
+  const effectiveAppName = propAppName || storedSettings.appName || 'MDF Connect';
+  const effectiveAssociationName = propAssociationName || storedSettings.associationName || 'Mbok de France';
+  const effectiveTagline = propTagline !== undefined ? propTagline : storedSettings.tagline;
+
   // Rencontre selection
   const [rencontres, setRencontres] = useState<Rencontre[]>(() => RencontreService.getRencontres());
   
@@ -84,13 +104,31 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
     };
   }, [currentRencontre?.id]);
 
+  const isCurrentClosed = currentRencontre ? RencontreService.isSurveyClosed(currentRencontre) : false;
+
+  useEffect(() => {
+    if (view === 'survey' && isCurrentClosed) {
+      setResponseToEdit(null);
+      setView('home');
+      showToast('Ce formulaire vient d’être fermé par le Bureau.');
+    }
+  }, [view, isCurrentClosed]);
+
   const handleStartSurvey = () => {
+    if (currentRencontre && RencontreService.isSurveyClosed(currentRencontre)) {
+      showToast('Ce formulaire est fermé aux nouvelles réponses.');
+      return;
+    }
     setResponseToEdit(null);
     setView('survey');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleEditSpecificResponse = (resp: RencontreResponse) => {
+    if (currentRencontre && RencontreService.isSurveyClosed(currentRencontre)) {
+      showToast('Les modifications sont désactivées car ce formulaire est fermé.');
+      return;
+    }
     setResponseToEdit(resp);
     setView('survey');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -166,9 +204,12 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
         <RencontreHeader
           onSwitchToBureau={onSwitchToBureau}
           onOpenQrCode={() => {}}
-          logoUrl={logoUrl}
-          rencontreNom="MDF Connect – Rencontres"
-          rencontreLieu="Mbok de France"
+          logoUrl={effectiveLogoUrl}
+          appName={effectiveAppName}
+          associationName={effectiveAssociationName}
+          tagline={effectiveTagline}
+          rencontreNom={`${effectiveAppName} – Rencontres`}
+          rencontreLieu={effectiveAssociationName}
           rencontreDates="Aucune rencontre active"
         />
         <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-16 flex items-center justify-center">
@@ -184,7 +225,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
                 onClick={onSwitchToBureau}
                 className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
               >
-                <span>Retour à MDF Connect</span>
+                <span>Retour à {effectiveAppName}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -209,7 +250,10 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       <RencontreHeader
         onSwitchToBureau={onSwitchToBureau}
         onOpenQrCode={() => setIsQrModalOpen(true)}
-        logoUrl={logoUrl}
+        logoUrl={effectiveLogoUrl}
+        appName={effectiveAppName}
+        associationName={effectiveAssociationName}
+        tagline={effectiveTagline}
         rencontreNom={currentRencontre.nom}
         rencontreLieu={currentRencontre.lieu}
         rencontreDates={currentRencontre.dateAffichage}
@@ -223,6 +267,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
             totalResponsesCount={responses.length}
             participantsCount={participantsCount}
             myResponse={myResponse}
+            appName={effectiveAppName}
             onStartSurvey={handleStartSurvey}
             onEditMyResponse={handleEditSpecificResponse}
             onOpenQrCode={() => setIsQrModalOpen(true)}
@@ -251,8 +296,8 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       {/* Footer */}
       <footer className="bg-white border-t border-emerald-100 py-6 text-center text-xs text-slate-500">
         <div className="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="font-semibold text-slate-700">© {new Date().getFullYear()} MDF Connect – Rencontres • Mbok de France</p>
-          <p className="text-[11px] text-emerald-800">Un espace unique pour gérer, coordonner et connecter les membres de Mbok de France.</p>
+          <p className="font-semibold text-slate-700">© {new Date().getFullYear()} {effectiveAppName} – Rencontres • {effectiveAssociationName}</p>
+          {effectiveTagline && <p className="text-[11px] text-emerald-800">{effectiveTagline}</p>}
         </div>
       </footer>
 
@@ -260,6 +305,7 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
       {isQrModalOpen && (
         <RencontreQrModal
           rencontre={currentRencontre}
+          appName={effectiveAppName}
           onClose={() => setIsQrModalOpen(false)}
         />
       )}
@@ -352,18 +398,24 @@ export const AppRencontre: React.FC<AppRencontreProps> = ({
                   Enregistré le {new Date(foundCheckResponse.dateReponse).toLocaleDateString('fr-FR')}
                   {foundCheckResponse.updatedAt ? ` • Mis à jour le ${new Date(foundCheckResponse.updatedAt).toLocaleDateString('fr-FR')}` : ''}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResponseToEdit(foundCheckResponse);
-                    setIsCheckResponseModalOpen(false);
-                    setView('survey');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="w-full mt-2 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
-                >
-                  Modifier et renvoyer cette réponse
-                </button>
+                {!isCurrentClosed ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResponseToEdit(foundCheckResponse);
+                      setIsCheckResponseModalOpen(false);
+                      setView('survey');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-full mt-2 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+                  >
+                    Modifier et renvoyer cette réponse
+                  </button>
+                ) : (
+                  <div className="w-full mt-2 py-2 px-3 bg-slate-200/80 text-slate-600 rounded-xl text-[11px] font-bold text-center">
+                    Formulaire fermé — modification désactivée
+                  </div>
+                )}
               </div>
             )}
           </div>

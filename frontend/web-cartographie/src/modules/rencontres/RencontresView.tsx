@@ -47,7 +47,10 @@ import {
   TrendingUp,
   ArrowRight,
   X,
-  RefreshCw
+  RefreshCw,
+  Lock,
+  Unlock,
+  Archive
 } from 'lucide-react';
 
 interface RencontresViewProps {
@@ -59,6 +62,7 @@ interface RencontresViewProps {
   onShowToast: (message: string) => void;
   onOpenPublicSurvey?: (rencontreId?: string) => void;
   onSelectMember?: (member: Member) => void;
+  appName?: string;
 }
 
 export type RencontreSubTab = 'dashboard' | 'rencontres' | 'participants' | 'organisation' | 'export';
@@ -71,7 +75,8 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
   users,
   onShowToast,
   onOpenPublicSurvey,
-  onSelectMember
+  onSelectMember,
+  appName = 'MDF Connect'
 }) => {
   // Rencontres State
   const [rencontres, setRencontres] = useState<Rencontre[]>(() => RencontreService.getRencontres());
@@ -324,6 +329,22 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
     });
   };
 
+  const handleSurveyStateAction = (
+    rencontreId: string,
+    action: 'OPEN' | 'CLOSE' | 'ARCHIVE',
+    nom: string
+  ) => {
+    const updatedList = RencontreService.setSurveyState(rencontreId, action);
+    setRencontres(updatedList);
+    if (action === 'CLOSE') {
+      onShowToast(`Le formulaire "${nom}" est désormais fermé aux réponses.`);
+    } else if (action === 'ARCHIVE') {
+      onShowToast(`Le formulaire "${nom}" a été archivé.`);
+    } else {
+      onShowToast(`Le formulaire "${nom}" est ouvert aux réponses.`);
+    }
+  };
+
   const handleSaveEditedResponse = (e: React.FormEvent) => {
     e.preventDefault();
     if (!responseToInspect || !editResponseForm) return;
@@ -344,7 +365,7 @@ export const RencontresView: React.FC<RencontresViewProps> = ({
       domainesAide: isOui && editResponseForm.aideOrganisation ? editResponseForm.domainesAide : [],
       autrePrecision: isOui && editResponseForm.aideOrganisation && editResponseForm.autrePrecision ? editResponseForm.autrePrecision : undefined,
       remarques: isOui ? editResponseForm.remarques.trim() : ''
-    });
+    }, { bypassClosedCheck: true });
 
     if (result.success) {
       setResponses(RencontreService.getResponses(currentRencontre.id));
@@ -478,117 +499,177 @@ Le Bureau Mbok de France (MDF)`;
       
       {/* Top Banner & Rencontre Selector */}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-emerald-100 shadow-xs relative overflow-hidden">
-        
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          
-          {/* Left: Rencontre Title & Metadata */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider">
-                🕌 MDF Connect – Rencontres
-              </span>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                currentRencontre.statut === 'SONDAGE_OUVERT'
-                  ? 'bg-emerald-600 text-white'
-                  : currentRencontre.statut === 'PREPARATION'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-600 text-white'
-              }`}>
-                {currentRencontre.statut === 'SONDAGE_OUVERT' ? 'Sondage Ouvert' : currentRencontre.statut}
-              </span>
-            </div>
+        {(() => {
+          const effectiveStatus = RencontreService.getEffectiveStatus(currentRencontre);
+          const isClosed = RencontreService.isSurveyClosed(currentRencontre);
 
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Selector dropdown */}
-              <select
-                value={selectedRencontreId}
-                onChange={(e) => setSelectedRencontreId(e.target.value)}
-                aria-label="Sélectionner la rencontre active"
-                className="text-lg sm:text-2xl font-black text-slate-900 bg-transparent border-b-2 border-emerald-500 pb-0.5 outline-none cursor-pointer font-['Outfit',sans-serif]"
-              >
-                {rencontres.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.nom} ({r.annee}) — {r.lieu}
-                  </option>
-                ))}
-              </select>
+          return (
+            <>
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                
+                {/* Left: Rencontre Title & Metadata */}
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 text-[10px] font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0">
+                      🕌 {appName} – Rencontres
+                    </span>
+                    <span className={`px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 ${
+                      effectiveStatus === 'SONDAGE_OUVERT'
+                        ? 'bg-emerald-600 text-white'
+                        : effectiveStatus === 'SONDAGE_FERME'
+                        ? 'bg-amber-600 text-white'
+                        : effectiveStatus === 'PREPARATION'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-600 text-white'
+                    }`}>
+                      {RencontreService.getStatusLabel(currentRencontre)}
+                    </span>
+                  </div>
 
+                  <div className="flex flex-wrap items-center gap-3">
+                    {/* Selector dropdown */}
+                    <select
+                      value={selectedRencontreId}
+                      onChange={(e) => setSelectedRencontreId(e.target.value)}
+                      aria-label="Sélectionner la rencontre active"
+                      className="text-lg sm:text-2xl font-black text-slate-900 bg-transparent border-b-2 border-emerald-500 pb-0.5 outline-none cursor-pointer font-['Outfit',sans-serif]"
+                    >
+                      {rencontres.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.nom} ({r.annee}) — {r.lieu}
+                        </option>
+                      ))}
+                    </select>
+
+                    {userRole === 'admin' && (
+                      <button
+                        onClick={() => {
+                          setRencontreToEdit(currentRencontre);
+                          setIsFormModalOpen(true);
+                        }}
+                        className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
+                        title="Modifier les détails de la rencontre"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-slate-500 font-semibold mt-1 flex flex-wrap items-center gap-3">
+                    <span>📅 {currentRencontre.dateAffichage || 'Dates non fixées'}</span>
+                    <span>•</span>
+                    <span>📍 {currentRencontre.adresse || currentRencontre.lieu}</span>
+                  </p>
+                </div>
+
+                {/* Right Action Buttons */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  
+                  {/* Open Public Survey */}
+                  <button
+                    onClick={() => {
+                      if (onOpenPublicSurvey) {
+                        onOpenPublicSurvey(currentRencontre.id);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Ouvrir {appName} – Rencontres</span>
+                  </button>
+
+                  {/* QR Code */}
+                  <button
+                    onClick={() => setIsQrModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                    title="QR Code pour affiches et partages"
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="hidden sm:inline">QR Code</span>
+                  </button>
+
+                  {/* Copy Link */}
+                  <button
+                    onClick={handleCopyLink}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap shrink-0"
+                    title="Copier le lien public"
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span className="hidden sm:inline">{copiedLink ? 'Copié' : 'Lien'}</span>
+                  </button>
+
+                  {/* Add Rencontre (Admin) */}
+                  {userRole === 'admin' && (
+                    <button
+                      onClick={() => {
+                        setRencontreToEdit(null);
+                        setIsFormModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Nouvelle rencontre</span>
+                    </button>
+                  )}
+
+                </div>
+
+              </div>
+
+              {/* Bureau Survey Lifecycle Controls */}
               {userRole === 'admin' && (
-                <button
-                  onClick={() => {
-                    setRencontreToEdit(currentRencontre);
-                    setIsFormModalOpen(true);
-                  }}
-                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
-                  title="Modifier les détails de la rencontre"
-                >
-                  <Edit className="w-4 h-4" />
-                </button>
+                <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mr-1">
+                      Contrôle du formulaire :
+                    </span>
+
+                    <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                      <button
+                        type="button"
+                        onClick={() => handleSurveyStateAction(currentRencontre.id, 'OPEN', currentRencontre.nom)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                          !isClosed
+                            ? 'bg-emerald-700 text-white shadow-xs'
+                            : 'text-slate-700 hover:bg-white'
+                        }`}
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>Laisser ouvert</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSurveyStateAction(currentRencontre.id, 'CLOSE', currentRencontre.nom)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                          effectiveStatus === 'SONDAGE_FERME'
+                            ? 'bg-amber-600 text-white shadow-xs'
+                            : 'text-slate-700 hover:bg-white'
+                        }`}
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Fermer</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSurveyStateAction(currentRencontre.id, 'ARCHIVE', currentRencontre.nom)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                          effectiveStatus === 'ARCHIVEE'
+                            ? 'bg-slate-800 text-white shadow-xs'
+                            : 'text-slate-700 hover:bg-white'
+                        }`}
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>Archiver</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
-            </div>
-
-            <p className="text-xs text-slate-500 font-semibold mt-1 flex flex-wrap items-center gap-3">
-              <span>📅 {currentRencontre.dateAffichage || 'Dates non fixées'}</span>
-              <span>•</span>
-              <span>📍 {currentRencontre.adresse || currentRencontre.lieu}</span>
-            </p>
-          </div>
-
-          {/* Right Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            
-            {/* Open Public Survey */}
-            <button
-              onClick={() => {
-                if (onOpenPublicSurvey) {
-                  onOpenPublicSurvey(currentRencontre.id);
-                } else {
-                  window.open(surveyUrl, '_blank');
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-emerald-700 via-emerald-800 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Ouvrir MDF Connect – Rencontres</span>
-            </button>
-
-            {/* QR Code */}
-            <button
-              onClick={() => setIsQrModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-xl text-xs font-bold transition cursor-pointer"
-              title="QR Code pour affiches et partages"
-            >
-              <QrCode className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden sm:inline">QR Code</span>
-            </button>
-
-            {/* Copy Link */}
-            <button
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
-              title="Copier le lien public"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{copiedLink ? 'Copié' : 'Lien'}</span>
-            </button>
-
-            {/* Add Rencontre (Admin) */}
-            {userRole === 'admin' && (
-              <button
-                onClick={() => {
-                  setRencontreToEdit(null);
-                  setIsFormModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Nouvelle rencontre</span>
-              </button>
-            )}
-
-          </div>
-
-        </div>
+            </>
+          );
+        })()}
 
         {/* Sub-Navigation Tabs */}
         <div className="flex items-center gap-1.5 border-t border-slate-100 mt-5 pt-3 overflow-x-auto no-scrollbar">
@@ -1467,6 +1548,8 @@ Le Bureau Mbok de France (MDF)`;
               const isSelected = r.id === currentRencontre.id;
               const rResponses = RencontreService.getResponses(r.id);
               const rParticipants = rResponses.filter(resp => resp.participation === 'OUI').length;
+              const effStatus = RencontreService.getEffectiveStatus(r);
+              const isRClosed = RencontreService.isSurveyClosed(r);
 
               return (
                 <div
@@ -1477,21 +1560,25 @@ Le Bureau Mbok de France (MDF)`;
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
                           Édition {r.annee}
                         </span>
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ${
-                          r.statut === 'SONDAGE_OUVERT' ? 'bg-emerald-600 text-white' : 'bg-slate-600 text-white'
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-md uppercase ${
+                          effStatus === 'SONDAGE_OUVERT'
+                            ? 'bg-emerald-600 text-white'
+                            : effStatus === 'SONDAGE_FERME'
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-slate-600 text-white'
                         }`}>
-                          {r.statut}
+                          {RencontreService.getStatusLabel(r)}
                         </span>
                       </div>
                       <h4 className="text-base font-black text-slate-900">{r.nom}</h4>
                     </div>
 
                     {r.isDefault && (
-                      <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md whitespace-nowrap shrink-0">
                         ⭐ Active par défaut
                       </span>
                     )}
@@ -1501,7 +1588,7 @@ Le Bureau Mbok de France (MDF)`;
                     📍 {r.lieu} ({r.adresse}) • 📅 {r.dateAffichage || `${r.dateDebut} au ${r.dateFin}`}
                   </p>
 
-                  <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-2xl text-xs mb-4">
+                  <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-2xl text-xs mb-3">
                     <div>
                       <span className="text-slate-400 text-[10px] block">Réponses</span>
                       <strong className="text-slate-900">{rResponses.length}</strong>
@@ -1511,6 +1598,47 @@ Le Bureau Mbok de France (MDF)`;
                       <strong className="text-emerald-800">{rParticipants}</strong>
                     </div>
                   </div>
+
+                  {userRole === 'admin' && (
+                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                      <button
+                        type="button"
+                        onClick={() => handleSurveyStateAction(r.id, 'OPEN', r.nom)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                          !isRClosed
+                            ? 'bg-emerald-700 text-white'
+                            : 'bg-slate-100 hover:bg-emerald-50 text-slate-700'
+                        }`}
+                      >
+                        <Unlock className="w-3 h-3" />
+                        <span>Laisser ouvert</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSurveyStateAction(r.id, 'CLOSE', r.nom)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                          effStatus === 'SONDAGE_FERME'
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-slate-100 hover:bg-amber-50 text-slate-700'
+                        }`}
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>Fermer</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSurveyStateAction(r.id, 'ARCHIVE', r.nom)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                          effStatus === 'ARCHIVEE'
+                            ? 'bg-slate-800 text-white'
+                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <Archive className="w-3 h-3" />
+                        <span>Archiver</span>
+                      </button>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                     <button

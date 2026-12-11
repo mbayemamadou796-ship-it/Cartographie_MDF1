@@ -6,12 +6,16 @@ interface AdminHeaderProps {
   currentUser: AppUser | null;
   onLogout: () => void;
   onSwitchPortal: (portal: 'cartographie' | 'referent' | 'admin' | 'formulaire') => void;
+  appName?: string;
+  tagline?: string;
 }
 
 export const AdminHeader: React.FC<AdminHeaderProps> = ({
   currentUser,
   onLogout,
-  onSwitchPortal
+  onSwitchPortal,
+  appName = 'MDF Connect',
+  tagline
 }) => {
   return (
     <header className="bg-slate-950 text-white border-b border-slate-800 shadow-md">
@@ -24,12 +28,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-extrabold text-base tracking-tight text-white">MDF Connect — Administration & Pilotage</span>
+                <span className="font-extrabold text-base tracking-tight text-white">{appName} — Administration & Pilotage</span>
                 <span className="bg-indigo-500/20 text-indigo-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-indigo-500/30">
                   Bureau National
                 </span>
               </div>
-              <p className="text-xs text-slate-400">Cockpit de supervision nationale, arbitrage des cas & gouvernance</p>
+              <p className="text-xs text-slate-400">
+                {tagline || 'Cockpit de supervision nationale, arbitrage des cas & gouvernance'}
+              </p>
             </div>
           </div>
 
@@ -39,10 +45,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
             <button
               onClick={() => onSwitchPortal('cartographie')}
               className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-800 transition"
-              title="Retour à MDF Connect (Bureau)"
+              title={`Retour à ${appName} (Bureau)`}
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-400" />
-              <span>MDF Connect</span>
+              <span>{appName}</span>
             </button>
 
             <button

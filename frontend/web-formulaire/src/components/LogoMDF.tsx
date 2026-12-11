@@ -1,16 +1,24 @@
 import React from 'react';
+import { SettingsService } from '../../../web-cartographie/src/services/settingsService';
 
 interface LogoMDFProps {
   className?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   showText?: boolean;
+  appName?: string;
+  associationName?: string;
 }
 
 export const LogoMDF: React.FC<LogoMDFProps> = ({
   className = '',
   size = 'md',
-  showText = true
+  showText = true,
+  appName,
+  associationName
 }) => {
+  const settings = SettingsService.getSettings();
+  const effectiveAppName = appName || settings.appName || 'MDF Connect';
+  const effectiveAssociationName = associationName || settings.associationName || 'Mbok de France';
   const sizeClasses = {
     sm: 'w-10 h-10',
     md: 'w-16 h-16',
@@ -78,10 +86,10 @@ export const LogoMDF: React.FC<LogoMDFProps> = ({
       {showText && (
         <div className="mt-2 text-center">
           <div className="text-sm font-extrabold text-slate-800 tracking-tight font-['Outfit']">
-            MDF Connect – Espace membres
+            {effectiveAppName} – Espace membres
           </div>
           <div className="text-[11px] font-medium text-emerald-800">
-            Mbok de France
+            {effectiveAssociationName}
           </div>
         </div>
       )}

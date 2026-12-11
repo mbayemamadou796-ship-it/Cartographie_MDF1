@@ -1,16 +1,20 @@
 import React, { useState } from 'react';
 import { QrCode, X, Copy, Check, ExternalLink, Download, Share2 } from 'lucide-react';
 import { Rencontre } from '@shared/types';
+import { SettingsService } from '../../../web-cartographie/src/services/settingsService';
 
 interface RencontreQrModalProps {
   rencontre: Rencontre;
+  appName?: string;
   onClose: () => void;
 }
 
 export const RencontreQrModal: React.FC<RencontreQrModalProps> = ({
   rencontre,
+  appName,
   onClose
 }) => {
+  const effectiveAppName = appName || SettingsService.getSettings().appName || 'MDF Connect';
   const [copied, setCopied] = useState(false);
 
   const surveyUrl = typeof window !== 'undefined'
@@ -51,7 +55,7 @@ export const RencontreQrModal: React.FC<RencontreQrModalProps> = ({
           QR Code du Sondage
         </h3>
         <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider mb-1">
-          MDF Connect – Rencontres
+          {effectiveAppName} – Rencontres
         </p>
         <p className="text-xs text-slate-500 font-medium mb-5">
           {rencontre.nom} — {rencontre.lieu} ({rencontre.dateAffichage || rencontre.annee})
