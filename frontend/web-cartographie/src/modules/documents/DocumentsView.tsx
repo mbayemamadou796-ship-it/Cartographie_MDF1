@@ -1,8 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   UsefulDocument, 
-  DocumentCategory, 
-  DocumentPublishStatus, 
   UserRole, 
   AppUser 
 } from '../../types';
@@ -12,13 +10,11 @@ import {
   Eye, 
   Plus, 
   Search, 
-  Filter, 
   FolderOpen, 
   History, 
   RefreshCw, 
   Trash2, 
   Edit3, 
-  Tag, 
   BookOpen, 
   ShieldCheck, 
   Sparkles, 
@@ -26,10 +22,6 @@ import {
   HelpCircle, 
   Folder,
   Layers,
-  CheckCircle2,
-  Calendar,
-  Clock,
-  Globe,
   AlertTriangle,
   X
 } from 'lucide-react';
@@ -46,6 +38,42 @@ interface DocumentsViewProps {
   onLogAudit?: (category: any, action: string, details: string, severity?: any) => void;
 }
 
+const CATEGORY_COLOR_PALETTE = [
+  'bg-teal-50 text-teal-800 border-teal-200',
+  'bg-emerald-50 text-emerald-800 border-emerald-200',
+  'bg-amber-50 text-amber-800 border-amber-200',
+  'bg-blue-50 text-blue-800 border-blue-200',
+  'bg-purple-50 text-purple-800 border-purple-200',
+  'bg-slate-100 text-slate-800 border-slate-200'
+];
+
+const getCategoryVisuals = (label: string) => {
+  const lower = label.toLocaleLowerCase('fr');
+  if (lower.includes('présentation') || lower.includes('presentation')) {
+    return { icon: BookOpen, color: CATEGORY_COLOR_PALETTE[0] };
+  }
+  if (lower.includes('officiel') || lower.includes('statut') || lower.includes('règlement') || lower.includes('reglement')) {
+    return { icon: ShieldCheck, color: CATEGORY_COLOR_PALETTE[1] };
+  }
+  if (lower.includes('guide') || lower.includes('livret') || lower.includes('adhérent') || lower.includes('adherent')) {
+    return { icon: Sparkles, color: CATEGORY_COLOR_PALETTE[2] };
+  }
+  if (lower.includes('info') || lower.includes('pratique') || lower.includes('urgence')) {
+    return { icon: HelpCircle, color: CATEGORY_COLOR_PALETTE[3] };
+  }
+  if (lower.includes('formulaire') || lower.includes('modèle') || lower.includes('modele')) {
+    return { icon: FileSpreadsheet, color: CATEGORY_COLOR_PALETTE[4] };
+  }
+  let hash = 0;
+  for (let i = 0; i < lower.length; i += 1) {
+    hash = (hash * 31 + lower.charCodeAt(i)) >>> 0;
+  }
+  return {
+    icon: Folder,
+    color: CATEGORY_COLOR_PALETTE[hash % CATEGORY_COLOR_PALETTE.length]
+  };
+};
+
 export const DocumentsView: React.FC<DocumentsViewProps> = ({
   userRole = 'admin',
   currentUser,
@@ -53,9 +81,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   onLogAudit = (_category: any, _action: string, _details: string, _severity?: any) => {}
 }) => {
   const [documents, setDocuments] = useState<UsefulDocument[]>(() => DocumentService.getDocuments());
-  const [activeCategory, setActiveCategory] = useState<DocumentCategory | 'ALL'>('ALL');
+  const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
   // Auto-sync documents across tabs and when updated by admin/referents
   useEffect(() => {
@@ -95,61 +122,46 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
   const [docPendingDelete, setDocPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
-  // Categories metadata
-  const categoriesConfig: Record<DocumentCategory, { label: string; icon: any; color: string; desc: string }> = {
-    PRESENTATION: {
-      label: 'Présentation de MDF',
-      icon: BookOpen,
-      color: 'bg-teal-50 text-teal-800 border-teal-200',
-      desc: 'Plaquettes institutionnelles, vision stratégique et présentation globale'
-    },
-    OFFICIELS: {
-      label: 'Documents officiels',
-      icon: ShieldCheck,
-      color: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-      desc: 'Statuts loi 1901, règlement intérieur et chartes éthiques'
-    },
-    GUIDE_ADHERENT: {
-      label: 'Guide du nouvel adhérent',
-      icon: Sparkles,
-      color: 'bg-amber-50 text-amber-800 border-amber-200',
-      desc: 'Livret d\'accueil, kit de parrainage et accompagnement primo-arrivants'
-    },
-    INFOS_PRATIQUES: {
-      label: 'Informations pratiques',
-      icon: HelpCircle,
-      color: 'bg-blue-50 text-blue-800 border-blue-200',
-      desc: 'Permanences, annuaires d\'urgence et démarches administratives'
-    },
-    FORMULAIRES: {
-      label: 'Formulaires & Modèles',
-      icon: FileSpreadsheet,
-      color: 'bg-purple-50 text-purple-800 border-purple-200',
-      desc: 'Bulletins d\'adhésion papier, trames de réunions et dossiers d\'aide'
-    },
-    AUTRE: {
-      label: 'Autres documents',
-      icon: Folder,
-      color: 'bg-slate-100 text-slate-800 border-slate-200',
-      desc: 'Ressources diverses et documents complémentaires'
+  // Visible documents according to role
+  const visibleDocuments = useMemo(() => {
+    return documents.filter((doc) => userRole === 'admin' || doc.statut === 'PUBLIE');
+  }, [documents, userRole]);
+
+  // Dynamically derive category cards only from existing visible documents
+  const dynamicCategories = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number; icon: any; color: string }>();
+    visibleDocuments.forEach((doc) => {
+      const key = DocumentService.getCategoryKey(doc);
+      const label = DocumentService.getCategoryLabel(doc);
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const visuals = getCategoryVisuals(label);
+        map.set(key, {
+          key,
+          label,
+          count: 1,
+          icon: visuals.icon,
+          color: visuals.color
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [visibleDocuments]);
+
+  // Reset selected category if its last document was deleted or unpublished
+  useEffect(() => {
+    if (activeCategory !== 'ALL' && !dynamicCategories.some((c) => c.key === activeCategory)) {
+      setActiveCategory('ALL');
     }
-  };
+  }, [activeCategory, dynamicCategories]);
 
   // Filtered Documents
   const filteredDocuments = useMemo(() => {
-    return documents.filter((doc) => {
-      // If referent/user, only show PUBLIE
-      if (userRole !== 'admin' && doc.statut !== 'PUBLIE') {
-        return false;
-      }
-
+    return visibleDocuments.filter((doc) => {
       // Category filter
-      if (activeCategory !== 'ALL' && doc.category !== activeCategory) {
-        return false;
-      }
-
-      // Tag filter
-      if (selectedTag && (!doc.tags || !doc.tags.includes(selectedTag))) {
+      if (activeCategory !== 'ALL' && DocumentService.getCategoryKey(doc) !== activeCategory) {
         return false;
       }
 
@@ -159,25 +171,16 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         const matchName = doc.name.toLowerCase().includes(q);
         const matchDesc = doc.description.toLowerCase().includes(q);
         const matchFile = doc.fileName.toLowerCase().includes(q);
+        const matchCat = DocumentService.getCategoryLabel(doc).toLowerCase().includes(q);
         const matchContent = doc.content ? doc.content.toLowerCase().includes(q) : false;
-        const matchTags = doc.tags?.some((t) => t.toLowerCase().includes(q));
-        if (!matchName && !matchDesc && !matchFile && !matchTags && !matchContent) {
+        if (!matchName && !matchDesc && !matchFile && !matchCat && !matchContent) {
           return false;
         }
       }
 
       return true;
     });
-  }, [documents, userRole, activeCategory, selectedTag, searchQuery]);
-
-  // All unique tags
-  const allTags = useMemo(() => {
-    const set = new Set<string>();
-    documents.forEach((d) => {
-      d.tags?.forEach((t) => set.add(t));
-    });
-    return Array.from(set);
-  }, [documents]);
+  }, [visibleDocuments, activeCategory, searchQuery]);
 
   // Handlers for Admin
   const handleSaveDocument = (data: Omit<UsefulDocument, 'id' | 'datePublication' | 'dateMiseAJour'> & { id?: string }) => {
@@ -238,11 +241,12 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
     onShowToast(`Téléchargement de "${doc.fileName}" (v${doc.version}) démarré.`);
   };
 
-  const getCategoryBadge = (cat: DocumentCategory) => {
-    const conf = categoriesConfig[cat] || { label: cat, color: 'bg-slate-100 text-slate-800 border-slate-200' };
+  const getCategoryBadge = (doc: UsefulDocument) => {
+    const label = DocumentService.getCategoryLabel(doc);
+    const visuals = getCategoryVisuals(label);
     return (
-      <span className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${conf.color}`}>
-        {conf.label}
+      <span className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${visuals.color}`}>
+        {label}
       </span>
     );
   };
@@ -274,7 +278,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 setDocToEdit(null);
                 setIsFormModalOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#2be39d] to-[#8de02d] text-emerald-950 text-xs font-bold shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#2be39d] to-[#8de02d] text-emerald-950 text-xs font-bold shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               Publier un Document
@@ -283,12 +287,11 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         </div>
       </div>
 
-      {/* Category Cards Navigation Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      {/* Category Cards Navigation Strip (dynamically built from published documents) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
         <button
           onClick={() => {
             setActiveCategory('ALL');
-            setSelectedTag(null);
           }}
           className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
             activeCategory === 'ALL'
@@ -298,28 +301,26 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         >
           <div className="flex items-center justify-between mb-1.5">
             <Layers className="w-4 h-4" />
-            <span className={`text-xs font-mono font-bold px-1.5 py-0.5 rounded-full ${
+            <span className={`text-xs font-mono tabular-nums font-bold px-1.5 py-0.5 rounded-md ${
               activeCategory === 'ALL' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
             }`}>
-              {userRole === 'admin' ? documents.length : documents.filter(d => d.statut === 'PUBLIE').length}
+              {visibleDocuments.length}
             </span>
           </div>
           <div className="text-xs font-bold truncate">Tous les documents</div>
         </button>
 
-        {(Object.keys(categoriesConfig) as DocumentCategory[]).map((catKey) => {
-          const config = categoriesConfig[catKey];
-          const Icon = config.icon;
-          const count = documents.filter((d) => d.category === catKey && (userRole === 'admin' || d.statut === 'PUBLIE')).length;
-          const isSelected = activeCategory === catKey;
+        {dynamicCategories.map((cat) => {
+          const Icon = cat.icon;
+          const isSelected = activeCategory === cat.key;
 
           return (
             <button
-              key={catKey}
+              key={cat.key}
               onClick={() => {
-                setActiveCategory(catKey);
-                setSelectedTag(null);
+                setActiveCategory(cat.key);
               }}
+              title={cat.label}
               className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
                 isSelected
                   ? 'bg-emerald-800 text-white border-emerald-700 shadow-md ring-2 ring-emerald-500'
@@ -328,26 +329,26 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             >
               <div className="flex items-center justify-between mb-1.5">
                 <Icon className="w-4 h-4" />
-                <span className={`text-xs font-mono font-bold px-1.5 py-0.5 rounded-full ${
+                <span className={`text-xs font-mono tabular-nums font-bold px-1.5 py-0.5 rounded-md ${
                   isSelected ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
                 }`}>
-                  {count}
+                  {cat.count}
                 </span>
               </div>
-              <div className="text-xs font-bold truncate">{config.label}</div>
+              <div className="text-xs font-bold truncate">{cat.label}</div>
             </button>
           );
         })}
       </div>
 
-      {/* Search & Tags Toolbar */}
+      {/* Search Toolbar */}
       <div className="bg-white rounded-3xl p-4 sm:p-5 border border-emerald-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="flex flex-1 items-center gap-3 w-full md:w-auto">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Rechercher par titre, description, texte ou mot-clé..."
+              placeholder="Rechercher par titre, description ou texte..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
@@ -361,36 +362,6 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               </button>
             )}
           </div>
-
-          {/* Tag filters pill */}
-          {allTags.length > 0 && (
-            <div className="hidden lg:flex items-center gap-1.5 overflow-x-auto max-w-md py-1">
-              <span className="text-[11px] font-bold text-slate-400 flex items-center gap-1">
-                <Tag className="w-3 h-3" />
-              </span>
-              {allTags.slice(0, 5).map((tag) => (
-                <button
-                  key={tag}
-                  onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
-                    selectedTag === tag
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  #{tag}
-                </button>
-              ))}
-              {selectedTag && (
-                <button
-                  onClick={() => setSelectedTag(null)}
-                  className="text-[11px] text-rose-600 font-bold hover:underline ml-1 cursor-pointer"
-                >
-                  Effacer tag
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         <div className="text-xs font-bold text-slate-500">
@@ -417,7 +388,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
               <div>
                 {/* Header: Category & Version */}
                 <div className="flex items-start justify-between gap-2 mb-3">
-                  {getCategoryBadge(doc.category)}
+                  {getCategoryBadge(doc)}
                   
                   <div className="flex items-center gap-1.5">
                     {/* Version Badge */}
@@ -459,17 +430,6 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200 mb-3 line-clamp-3">
                   {doc.description}
                 </p>
-
-                {/* Tags */}
-                {doc.tags && doc.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {doc.tags.map((t, idx) => (
-                      <span key={idx} className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-50/70 text-emerald-800 border border-emerald-200/50">
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                )}
 
                 {/* Metadata Row */}
                 <div className="space-y-1 text-[11px] text-slate-500 mb-4 pt-2 border-t border-slate-100">
@@ -570,6 +530,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       <DocumentFormModal
         isOpen={isFormModalOpen}
         docToEdit={docToEdit}
+        existingCategories={dynamicCategories.map((c) => c.label)}
         onClose={() => {
           setIsFormModalOpen(false);
           setDocToEdit(null);

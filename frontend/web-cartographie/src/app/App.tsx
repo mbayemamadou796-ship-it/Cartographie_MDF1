@@ -2326,7 +2326,7 @@ export default function App() {
       {/* Footer */}
       <footer className="bg-white border-t border-emerald-200 mt-10 py-5 text-center text-xs text-slate-600 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p>© {new Date().getFullYear()} {appSettings.associationName} — {appSettings.appName}</p>
+          <p>{appSettings.associationName} - {appSettings.appName}</p>
           <p className="text-[11px] text-emerald-800 font-medium">"{appSettings.tagline}"</p>
         </div>
       </footer>

@@ -12,8 +12,7 @@ import {
   Maximize2, 
   Minimize2,
   Info,
-  Clock,
-  Tag
+  Clock
 } from 'lucide-react';
 import { DocumentService } from '../../services/documentService';
 import { getAttachmentUrlFromDB } from '../../utils/attachmentStorage';
@@ -102,7 +101,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         </head>
         <body>
           <div class="header">
-            <span class="badge">${doc.category} — v${doc.version}</span>
+            <span class="badge">${DocumentService.getCategoryLabel(doc)} — v${doc.version}</span>
             <h1>${doc.name}</h1>
             <p><strong>Fichier :</strong> ${doc.fileName} | <strong>Date de mise à jour :</strong> ${doc.dateMiseAJour}</p>
           </div>
@@ -145,7 +144,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-1">
                 <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  {doc.category}
+                  {DocumentService.getCategoryLabel(doc)}
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-900 text-white font-mono">
                   v{doc.version}
@@ -416,20 +415,6 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </div>
               )}
 
-              {/* Keywords / Tags */}
-              {doc.tags && doc.tags.length > 0 && (
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span className="text-xs text-slate-500 font-medium">Mots-clés :</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {doc.tags.map((t, idx) => (
-                      <span key={idx} className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>

@@ -364,13 +364,14 @@ export interface Mandat {
 // 📚 DOCUMENTS UTILES (RÉFÉRENTS & ADMIN)
 // ==========================================
 
-export type DocumentCategory = 
-  | 'PRESENTATION' 
-  | 'OFFICIELS' 
-  | 'GUIDE_ADHERENT' 
-  | 'INFOS_PRATIQUES' 
-  | 'FORMULAIRES' 
-  | 'AUTRE';
+export type DocumentCategory =
+  | 'PRESENTATION'
+  | 'OFFICIELS'
+  | 'GUIDE_ADHERENT'
+  | 'INFOS_PRATIQUES'
+  | 'FORMULAIRES'
+  | 'AUTRE'
+  | (string & {});
 
 export type DocumentPublishStatus = 'PUBLIE' | 'BROUILLON' | 'ARCHIVE';
 

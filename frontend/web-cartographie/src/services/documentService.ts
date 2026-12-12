@@ -554,7 +554,28 @@ Fait à : ___________________, le ___/___/2026
 const DOCUMENTS_INITIALIZED_KEY = 'mbok_de_france_documents_initialized_v1';
 const DOCUMENTS_DELETED_IDS_KEY = 'mbok_de_france_documents_deleted_v1';
 
+const LEGACY_CATEGORY_LABELS: Record<string, string> = {
+  PRESENTATION: 'Présentation de MDF',
+  OFFICIELS: 'Documents officiels',
+  GUIDE_ADHERENT: 'Guide du nouvel adhérent',
+  INFOS_PRATIQUES: 'Informations pratiques',
+  FORMULAIRES: 'Formulaires & Modèles',
+  AUTRE: 'Autres documents'
+};
+
 export class DocumentService {
+  static getCategoryLabel(doc: Pick<UsefulDocument, 'category' | 'customCategoryName'>): string {
+    const custom = doc.customCategoryName?.trim();
+    if (custom) return custom;
+    const raw = (doc.category || '').trim();
+    if (!raw) return 'Sans catégorie';
+    return LEGACY_CATEGORY_LABELS[raw] || raw;
+  }
+
+  static getCategoryKey(doc: Pick<UsefulDocument, 'category' | 'customCategoryName'>): string {
+    return this.getCategoryLabel(doc).trim().toLocaleLowerCase('fr');
+  }
+
   private static getDeletedIds(): Set<string> {
     try {
       const raw = localStorage.getItem(DOCUMENTS_DELETED_IDS_KEY);
@@ -791,7 +812,7 @@ export class DocumentService {
 ASSOCIATION MBOK DE FRANCE (MDF) - DOCUMENT OFFICIEL
 =====================================================
 Titre : ${doc.name}
-Catégorie : ${doc.category}
+Catégorie : ${this.getCategoryLabel(doc)}
 Version : v${doc.version}
 Date de publication : ${doc.datePublication}
 Dernière mise à jour : ${doc.dateMiseAJour}
@@ -801,9 +822,6 @@ Nom du fichier d'origine : ${doc.fileName}
 
 DESCRIPTION & INSTRUCTIONS :
 ${doc.description}
-
-MOTS-CLÉS :
-${(doc.tags || []).join(', ')}
 
 =====================================================
 CONTENU DU DOCUMENT :

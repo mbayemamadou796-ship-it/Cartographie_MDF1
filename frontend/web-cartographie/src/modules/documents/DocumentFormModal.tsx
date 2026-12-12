@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { UsefulDocument, DocumentCategory, DocumentPublishStatus } from '../../types';
-import { X, FileText, Check, Upload, Tag, BookOpen } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { UsefulDocument, DocumentPublishStatus } from '../../types';
+import { X, FileText, Check, Upload, BookOpen, ChevronDown } from 'lucide-react';
+import { DocumentService } from '../../services/documentService';
 
 interface DocumentFormModalProps {
   isOpen: boolean;
   docToEdit: UsefulDocument | null;
+  existingCategories?: string[];
   onClose: () => void;
   onSave: (doc: Omit<UsefulDocument, 'id' | 'datePublication' | 'dateMiseAJour'> & { id?: string }) => void;
 }
@@ -12,19 +14,21 @@ interface DocumentFormModalProps {
 export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
   isOpen,
   docToEdit,
+  existingCategories = [],
   onClose,
   onSave
 }) => {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<DocumentCategory>('OFFICIELS');
+  const [categoryInput, setCategoryInput] = useState('');
+  const [showCategoryMenu, setShowCategoryMenu] = useState(false);
+  const categoryWrapperRef = useRef<HTMLDivElement>(null);
   const [fileName, setFileName] = useState('');
   const [fileType, setFileType] = useState('application/pdf');
-  const [fileSize, setFileSize] = useState<number>(1500000);
+  const [fileSize, setFileSize] = useState<number>(0);
   const [version, setVersion] = useState('1.0');
   const [statut, setStatut] = useState<DocumentPublishStatus>('PUBLIE');
-  const [tagsStr, setTagsStr] = useState('');
-  const [authorName, setAuthorName] = useState('Bureau National MDF');
+  const [authorName, setAuthorName] = useState('');
   const [content, setContent] = useState('');
   const [fileUrl, setFileUrl] = useState<string | undefined>(undefined);
 
@@ -32,31 +36,47 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
     if (docToEdit) {
       setName(docToEdit.name);
       setDescription(docToEdit.description);
-      setCategory(docToEdit.category);
+      setCategoryInput(DocumentService.getCategoryLabel(docToEdit));
       setFileName(docToEdit.fileName);
       setFileType(docToEdit.fileType);
-      setFileSize(docToEdit.fileSize || 1500000);
+      setFileSize(docToEdit.fileSize || 0);
       setVersion(docToEdit.version);
       setStatut(docToEdit.statut);
-      setTagsStr((docToEdit.tags || []).join(', '));
-      setAuthorName(docToEdit.authorName || 'Bureau National MDF');
+      setAuthorName(docToEdit.authorName || '');
       setContent(docToEdit.content || '');
       setFileUrl(docToEdit.fileUrl);
     } else {
       setName('');
       setDescription('');
-      setCategory('GUIDE_ADHERENT');
-      setFileName('Nouveau_Document_MDF.pdf');
+      setCategoryInput('');
+      setFileName('');
       setFileType('application/pdf');
-      setFileSize(1200000);
+      setFileSize(0);
       setVersion('1.0');
       setStatut('PUBLIE');
-      setTagsStr('Adhérents, Guide, Pratique');
-      setAuthorName('Bureau National MDF');
+      setAuthorName('');
       setContent('');
       setFileUrl(undefined);
     }
+    setShowCategoryMenu(false);
   }, [docToEdit, isOpen]);
+
+  useEffect(() => {
+    if (!showCategoryMenu) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (categoryWrapperRef.current && !categoryWrapperRef.current.contains(event.target as Node)) {
+        setShowCategoryMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showCategoryMenu]);
+
+  const filteredExistingCategories = useMemo(() => {
+    const query = categoryInput.trim().toLocaleLowerCase('fr');
+    if (!query) return existingCategories;
+    return existingCategories.filter((cat) => cat.toLocaleLowerCase('fr').includes(query));
+  }, [existingCategories, categoryInput]);
 
   if (!isOpen) return null;
 
@@ -93,26 +113,28 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !fileName.trim()) return;
+    const trimmedName = name.trim();
+    const trimmedCategory = categoryInput.trim();
+    if (!trimmedName || !trimmedCategory) return;
 
-    const tags = tagsStr
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
+    const effectiveFileName =
+      fileName.trim() ||
+      `${trimmedName.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Document'}.txt`;
 
     onSave({
       id: docToEdit ? docToEdit.id : undefined,
-      name: name.trim(),
+      name: trimmedName,
       description: description.trim(),
-      category,
-      fileName: fileName.trim(),
-      fileType,
-      fileSize,
+      category: trimmedCategory,
+      customCategoryName: trimmedCategory,
+      fileName: effectiveFileName,
+      fileType: fileName.trim() ? fileType : 'text/plain',
+      fileSize: fileSize || undefined,
       fileUrl,
       version: version.trim() || '1.0',
       statut,
-      tags,
-      authorName: authorName.trim(),
+      tags: [],
+      authorName: authorName.trim() || undefined,
       content: content.trim() || undefined
     });
   };
@@ -146,7 +168,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
           {/* File Upload Box */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-              Fichier Associé (PDF, Word, Excel, Image, Texte) *
+              Fichier Associé (PDF, Word, Excel, Image, Texte)
             </label>
             <label className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-4 flex flex-col items-center justify-center cursor-pointer transition-colors bg-slate-50">
               <Upload className="w-6 h-6 text-slate-400 mb-1.5" />
@@ -184,18 +206,59 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                 Catégorie *
               </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as DocumentCategory)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
-              >
-                <option value="PRESENTATION">Présentation de MDF</option>
-                <option value="OFFICIELS">Documents officiels (Statuts, Règlement)</option>
-                <option value="GUIDE_ADHERENT">Guide du nouvel adhérent</option>
-                <option value="INFOS_PRATIQUES">Informations pratiques & Urgences</option>
-                <option value="FORMULAIRES">Formulaires & Modèles</option>
-                <option value="AUTRE">Autre catégorie</option>
-              </select>
+              <div className="relative" ref={categoryWrapperRef}>
+                <input
+                  type="text"
+                  required
+                  placeholder="Saisissez le nom de la catégorie..."
+                  value={categoryInput}
+                  onChange={(e) => {
+                    setCategoryInput(e.target.value);
+                    if (existingCategories.length > 0) {
+                      setShowCategoryMenu(true);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (existingCategories.length > 0) {
+                      setShowCategoryMenu(true);
+                    }
+                  }}
+                  className="w-full pl-3.5 pr-9 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCategoryMenu((prev) => !prev)}
+                  aria-label="Afficher les catégories"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-900 hover:text-emerald-800 cursor-pointer"
+                >
+                  <ChevronDown className="w-4 h-4" strokeWidth={2.25} />
+                </button>
+                {showCategoryMenu && (
+                  <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-44 overflow-y-auto py-1">
+                    {filteredExistingCategories.length > 0 ? (
+                      filteredExistingCategories.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            setCategoryInput(cat);
+                            setShowCategoryMenu(false);
+                          }}
+                          className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-emerald-50 hover:text-emerald-900 cursor-pointer"
+                        >
+                          {cat}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-3.5 py-2 text-[11px] text-slate-500">
+                        {existingCategories.length === 0
+                          ? 'Aucune catégorie existante. Saisissez-en une.'
+                          : 'Nouvelle catégorie personnalisée'}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div>
@@ -205,7 +268,7 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
               <input
                 type="text"
                 required
-                placeholder="Ex: 2.1"
+                placeholder="Ex: 1.0"
                 value={version}
                 onChange={(e) => setVersion(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
@@ -272,19 +335,6 @@ export const DocumentFormModal: React.FC<DocumentFormModalProps> = ({
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-              Mots-clés / Tags (séparés par des virgules)
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: Statuts, Juridique, Préfecture, Urgence"
-              value={tagsStr}
-              onChange={(e) => setTagsStr(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-hidden"
-            />
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
